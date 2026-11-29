@@ -58,9 +58,9 @@ flowchart TD
 ### 3.1 Database Configuration
 
 1. Set `DATABASE_URL` pointing to the Neon pooled connection endpoint:
-   `postgresql://user:pass@ep-xyz-pooler.us-east-1.aws.neon.tech/neondb?sslmode=require`
+   `postgresql://user:pass@ep-xyz-pooler.us-east-1.aws.neon.tech/neondb?sslmode=verify-full`
 2. Set `DIRECT_URL` pointing to the direct endpoint:
-   `postgresql://user:pass@ep-xyz.us-east-1.aws.neon.tech/neondb?sslmode=require`
+   `postgresql://user:pass@ep-xyz.us-east-1.aws.neon.tech/neondb?sslmode=verify-full`
 3. Verify connection health:
    ```bash
    npm run db:health

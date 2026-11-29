@@ -88,8 +88,8 @@ All production variables must be configured securely in the hosting provider's e
 NODE_ENV="production"
 
 # Database Connections (Neon Serverless Postgres)
-DATABASE_URL="postgresql://<user>:<password>@ep-<pooler-id>-pooler.<region>.neon.tech/campuspulse?sslmode=require"
-DIRECT_URL="postgresql://<user>:<password>@ep-<pooler-id>.<region>.neon.tech/campuspulse?sslmode=require"
+DATABASE_URL="postgresql://<user>:<password>@ep-<pooler-id>-pooler.<region>.neon.tech/campuspulse?sslmode=verify-full"
+DIRECT_URL="postgresql://<user>:<password>@ep-<pooler-id>.<region>.neon.tech/campuspulse?sslmode=verify-full"
 
 # Application Base URLs
 NEXT_PUBLIC_APP_URL="https://<your-subdomain>.vercel.app"

@@ -233,7 +233,7 @@ The platform caters to four distinct user classes with varying technical profici
 
 1. **Network Connectivity:** Users are assumed to possess intermittent or active Internet connectivity.
 2. **Modern Web Standards:** Client browsers must support HTML5 Canvas, MediaStream APIs (`navigator.mediaDevices.getUserMedia`), ECMAScript 2022, and modern CSS variables.
-3. **PostgreSQL Availability:** Relational persistence relies on Neon PostgreSQL 17 serverless availability with SSL mode enabled (`sslmode=require`).
+3. **PostgreSQL Availability:** Relational persistence relies on Neon PostgreSQL 17 serverless availability with SSL mode enabled (`sslmode=verify-full`).
 4. **Node.js LTS Runtime:** Server execution assumes Node.js runtime version $\ge 20.19.0$.
 
 ---

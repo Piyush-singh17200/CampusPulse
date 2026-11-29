@@ -152,8 +152,8 @@ named exactly `campuspulse_test`.
 ```dotenv
 NODE_ENV=production
 
-DATABASE_URL="postgresql://USER:PASSWORD@POOL_HOST:5432/campuspulse?sslmode=require"
-DIRECT_URL="postgresql://USER:PASSWORD@DIRECT_HOST:5432/campuspulse?sslmode=require"
+DATABASE_URL="postgresql://USER:PASSWORD@POOL_HOST:5432/campuspulse?sslmode=verify-full"
+DIRECT_URL="postgresql://USER:PASSWORD@DIRECT_HOST:5432/campuspulse?sslmode=verify-full"
 DATABASE_POOL_MAX=10
 DATABASE_CONNECTION_TIMEOUT_MS=5000
 DATABASE_IDLE_TIMEOUT_MS=30000

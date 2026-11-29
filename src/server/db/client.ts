@@ -3,7 +3,11 @@ import "server-only";
 import { getDatabaseConfig } from "@/server/db/config";
 import { createDatabaseClient, type DatabaseClient } from "@/server/db/factory";
 
-export { createDatabaseClient, type DatabaseClient } from "@/server/db/factory";
+export {
+  createDatabaseClient,
+  normalizeDatabaseUrlForPg,
+  type DatabaseClient,
+} from "@/server/db/factory";
 
 const globalForPrisma = globalThis as unknown as {
   campuspulsePrisma?: DatabaseClient;

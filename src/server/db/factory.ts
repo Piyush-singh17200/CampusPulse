@@ -4,13 +4,40 @@ import { PrismaClient } from "@/generated/prisma/client";
 import type { DatabaseConfig } from "@/server/db/config";
 
 /**
+ * Normalizes connection string SSL parameters for pg / @prisma/adapter-pg.
+ * pg v8 / pg-connection-string treats 'require', 'prefer', and 'verify-ca' as aliases
+ * for 'verify-full' and emits a security warning when sslmode=require is used without
+ * explicit 'verify-full' or 'uselibpqcompat=true'.
+ *
+ * Upgrading 'require', 'prefer', or 'verify-ca' to 'verify-full' preserves the exact
+ * full TLS verification behavior while resolving the deprecation warning.
+ */
+export function normalizeDatabaseUrlForPg(rawUrl: string): string {
+  try {
+    const url = new URL(rawUrl);
+    const sslmode = url.searchParams.get("sslmode");
+
+    if (sslmode === "require" || sslmode === "prefer" || sslmode === "verify-ca") {
+      url.searchParams.set("sslmode", "verify-full");
+      return url.toString();
+    }
+
+    return rawUrl;
+  } catch {
+    return rawUrl;
+  }
+}
+
+/**
  * Pure client factory. Keeping this separate from the `server-only` singleton
  * lets the seed script and database tests create short-lived clients without
  * importing React/Next server-only guards.
  */
 export function createDatabaseClient(config: DatabaseConfig) {
+  const connectionString = normalizeDatabaseUrlForPg(config.url);
+
   const adapter = new PrismaPg({
-    connectionString: config.url,
+    connectionString,
     max: config.poolMax,
     connectionTimeoutMillis: config.connectionTimeoutMs,
     idleTimeoutMillis: config.idleTimeoutMs,
