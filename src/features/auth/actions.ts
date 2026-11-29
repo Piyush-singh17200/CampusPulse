@@ -1,6 +1,6 @@
 "use server";
 
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -9,6 +9,11 @@ import { prisma } from "@/server/db/client";
 import { DomainError, InvalidResetTokenError } from "@/server/errors";
 import { assertSameOrigin } from "@/server/auth/csrf";
 import { auth } from "@/server/auth/auth";
+import {
+  completePendingGoogleOnboarding,
+  createOnboardingSessionCookie,
+  GOOGLE_ONBOARDING_COOKIE_NAME,
+} from "@/server/auth/google-oauth";
 import { burnPasswordHash, hashPassword, verifyPassword } from "@/server/auth/password";
 import { requestPasswordReset, resetPasswordWithToken } from "@/server/auth/password-reset";
 import { registerStudent } from "@/server/auth/registration";
@@ -521,4 +526,68 @@ export async function revokeSessionAction(
     status: "success",
     message: "The session has been revoked.",
   };
+}
+
+export async function completeGoogleOnboardingAction(
+  _previousState: AuthActionState,
+  formData: FormData,
+): Promise<AuthActionState> {
+  try {
+    await assertSameOrigin();
+  } catch {
+    return errorState("We could not verify this request. Refresh the page and try again.");
+  }
+
+  const existingUser = await getCurrentUser();
+  if (existingUser) {
+    redirect("/auth/redirect");
+  }
+
+  const cookieStore = await cookies();
+  const token = cookieStore.get(GOOGLE_ONBOARDING_COOKIE_NAME)?.value;
+  if (!token) {
+    redirect("/login?error=onboarding_expired");
+  }
+
+  const collegeId = stringValue(formData, "collegeId");
+  const identity = await getRequestIdentity();
+  const limit = await consumeRateLimit(RATE_LIMITS.oauthIp, identity.ip);
+  if (!limit.allowed) {
+    return rateLimitState();
+  }
+
+  let provisionResult: { userId: string; email: string; collegeId: string; profileId: string };
+  try {
+    provisionResult = await completePendingGoogleOnboarding(
+      { token, collegeId },
+      {
+        ipHash: hashIp(identity.ip),
+        userAgent: identity.userAgent,
+      },
+    );
+  } catch (error) {
+    if (error instanceof DomainError) {
+      return errorState(error.message, { collegeId: [error.message] });
+    }
+
+    return errorState("Could not complete college selection. Please try again.");
+  }
+
+  try {
+    const sessionCookie = await createOnboardingSessionCookie(auth, provisionResult.userId, {
+      ipAddress: identity.ip,
+      userAgent: identity.userAgent,
+      email: provisionResult.email,
+      collegeId: provisionResult.collegeId,
+    });
+    cookieStore.delete(GOOGLE_ONBOARDING_COOKIE_NAME);
+    cookieStore.set(sessionCookie.name, sessionCookie.value, sessionCookie.attributes);
+  } catch {
+    cookieStore.delete(GOOGLE_ONBOARDING_COOKIE_NAME);
+    redirect("/login?registered=1");
+  }
+
+  revalidatePath("/", "layout");
+  revalidatePath("/account", "page");
+  redirect("/student");
 }

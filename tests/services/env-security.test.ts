@@ -80,3 +80,43 @@ describe("S3 endpoint security validation", () => {
     expect(serverEnvSchema.safeParse(baseEnv).success).toBe(true);
   });
 });
+
+describe("Google OAuth environment validation", () => {
+  it("requires GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to be paired", () => {
+    expect(
+      serverEnvSchema.safeParse({
+        ...baseEnv,
+        GOOGLE_CLIENT_ID: "google-client-id-only",
+      }).success,
+    ).toBe(false);
+
+    expect(
+      serverEnvSchema.safeParse({
+        ...baseEnv,
+        GOOGLE_CLIENT_SECRET: "google-client-secret-only",
+      }).success,
+    ).toBe(false);
+
+    expect(
+      serverEnvSchema.safeParse({
+        ...baseEnv,
+        GOOGLE_CLIENT_ID: "google-client-id",
+        GOOGLE_CLIENT_SECRET: "google-client-secret",
+      }).success,
+    ).toBe(true);
+  });
+
+  it("treats empty Google OAuth env strings as unset", () => {
+    const parsed = serverEnvSchema.safeParse({
+      ...baseEnv,
+      GOOGLE_CLIENT_ID: "",
+      GOOGLE_CLIENT_SECRET: "   ",
+    });
+
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.GOOGLE_CLIENT_ID).toBeUndefined();
+      expect(parsed.data.GOOGLE_CLIENT_SECRET).toBeUndefined();
+    }
+  });
+});

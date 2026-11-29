@@ -22,6 +22,7 @@ export type RateLimitResult = {
 export const RATE_LIMITS = {
   loginEmail: { namespace: "login-email", limit: 5, windowSeconds: 15 * 60 },
   loginIp: { namespace: "login-ip", limit: 20, windowSeconds: 15 * 60 },
+  oauthIp: { namespace: "oauth-ip", limit: 30, windowSeconds: 15 * 60 },
   registrationIp: { namespace: "registration-ip", limit: 5, windowSeconds: 60 * 60 },
   registrationEmail: { namespace: "registration-email", limit: 3, windowSeconds: 60 * 60 },
   passwordResetEmail: { namespace: "password-reset-email", limit: 3, windowSeconds: 60 * 60 },

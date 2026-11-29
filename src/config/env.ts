@@ -12,6 +12,12 @@ const defaultTrueBooleanStringSchema = z
   .default("true")
   .transform((value) => value === "true");
 
+const optionalEnvString = (maxLength: number) =>
+  z.preprocess(
+    (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+    z.string().trim().min(1).max(maxLength).optional(),
+  );
+
 export const serverEnvSchema = z
   .object({
     DATABASE_URL: z
@@ -35,6 +41,8 @@ export const serverEnvSchema = z
       .max(512, "BETTER_AUTH_SECRET is too long."),
     BETTER_AUTH_URL: z.string().url("BETTER_AUTH_URL must be a valid absolute URL."),
     RATE_LIMIT_SECRET: z.string().min(32).max(512).optional(),
+    GOOGLE_CLIENT_ID: optionalEnvString(512),
+    GOOGLE_CLIENT_SECRET: optionalEnvString(512),
     EMAIL_ENABLED: booleanStringSchema,
     SMTP_HOST: z.string().min(1).max(255).optional(),
     SMTP_PORT: z.coerce.number().int().min(1).max(65_535).default(587),
@@ -162,6 +170,15 @@ export const serverEnvSchema = z
         }
       }
     }
+
+    if (Boolean(value.GOOGLE_CLIENT_ID) !== Boolean(value.GOOGLE_CLIENT_SECRET)) {
+      const missingField = value.GOOGLE_CLIENT_ID ? "GOOGLE_CLIENT_SECRET" : "GOOGLE_CLIENT_ID";
+      context.addIssue({
+        code: "custom",
+        path: [missingField],
+        message: `${missingField} is required when configuring Google OAuth.`,
+      });
+    }
   });
 
 const parsed = serverEnvSchema.safeParse({
@@ -171,6 +188,8 @@ const parsed = serverEnvSchema.safeParse({
   BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET,
   BETTER_AUTH_URL: process.env.BETTER_AUTH_URL ?? process.env.NEXT_PUBLIC_APP_URL,
   RATE_LIMIT_SECRET: process.env.RATE_LIMIT_SECRET,
+  GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
+  GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET,
   EMAIL_ENABLED: process.env.EMAIL_ENABLED,
   SMTP_HOST: process.env.SMTP_HOST,
   SMTP_PORT: process.env.SMTP_PORT,
@@ -204,3 +223,9 @@ if (!parsed.success) {
 }
 
 export const env = Object.freeze(parsed.data);
+
+export function isGoogleOAuthConfigured(
+  config: Pick<typeof env, "GOOGLE_CLIENT_ID" | "GOOGLE_CLIENT_SECRET"> = env,
+): boolean {
+  return Boolean(config.GOOGLE_CLIENT_ID && config.GOOGLE_CLIENT_SECRET);
+}

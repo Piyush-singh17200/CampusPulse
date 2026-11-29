@@ -40,18 +40,31 @@ export default async function AccountPage() {
     }
   }
 
-  // Load active sessions from the database
-  const rawSessions = await prisma.session.findMany({
-    where: { userId: user.id },
-    orderBy: { createdAt: "desc" },
-    select: {
-      id: true,
-      createdAt: true,
-      expiresAt: true,
-      ipAddress: true,
-      userAgent: true,
-    },
-  });
+  // Load active sessions and linked auth providers from the database
+  const [rawSessions, userAccounts] = await Promise.all([
+    prisma.session.findMany({
+      where: { userId: user.id },
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true,
+        createdAt: true,
+        expiresAt: true,
+        ipAddress: true,
+        userAgent: true,
+      },
+    }),
+    prisma.account.findMany({
+      where: { userId: user.id },
+      select: { providerId: true },
+    }),
+  ]);
+
+  const hasPasswordAccount = userAccounts.some((acc) => acc.providerId === "credential");
+  const hasGoogleAccount = userAccounts.some((acc) => acc.providerId === "google");
+  const workspaceHref =
+    user.role === "STUDENT" && !user.collegeId ? "/onboarding" : dashboardPathForRole(user.role);
+  const workspaceLabel =
+    user.role === "STUDENT" && !user.collegeId ? "Complete campus setup" : "Open role workspace";
 
   const sessions = rawSessions.map((s) => ({
     ...s,
@@ -84,8 +97,8 @@ export default async function AccountPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          <ButtonLink href={dashboardPathForRole(user.role)} variant="primary" size="sm">
-            Open role workspace
+          <ButtonLink href={workspaceHref} variant="primary" size="sm">
+            {workspaceLabel}
             <ArrowUpRight className="size-3.5" aria-hidden="true" />
           </ButtonLink>
           <ButtonLink href="/" variant="outline" size="sm">
@@ -132,7 +145,9 @@ export default async function AccountPage() {
           <div>
             <dt className="text-xs font-medium text-muted">College tenant</dt>
             <dd className="mt-1 text-sm font-semibold text-ink">
-              {college?.name ?? "Platform-wide access"}
+              {user.role === "SUPER_ADMIN"
+                ? "Platform-wide access"
+                : (college?.name ?? "Campus selection pending")}
             </dd>
           </div>
         </div>
@@ -155,15 +170,32 @@ export default async function AccountPage() {
           <div className="flex items-center gap-2 border-b border-line pb-4">
             <KeyRound className="size-4 text-forest" aria-hidden="true" />
             <h2 className="text-xs font-bold uppercase tracking-[0.14em] text-muted">
-              Change Password
+              {hasPasswordAccount ? "Change Password" : "Sign-in Method"}
             </h2>
           </div>
-          <p className="mt-3 text-xs leading-5 text-muted">
-            Update your account password securely. Changing your password uses Argon2id encryption.
-          </p>
-          <div className="mt-5">
-            <ChangePasswordForm />
-          </div>
+          {hasPasswordAccount ? (
+            <>
+              <p className="mt-3 text-xs leading-5 text-muted">
+                Update your account password securely. Changing your password uses Argon2id
+                encryption.
+                {hasGoogleAccount ? " Google sign-in is also linked to this account." : ""}
+              </p>
+              <div className="mt-5">
+                <ChangePasswordForm />
+              </div>
+            </>
+          ) : (
+            <div className="mt-4 space-y-3 text-xs leading-5 text-muted">
+              <p>
+                This account authenticates via <strong className="text-ink">Google OAuth</strong>.
+                Password sign-in is not configured on this account.
+              </p>
+              <p>
+                Your session and role authorization remain verified directly against CampusPulse on
+                every request.
+              </p>
+            </div>
+          )}
         </section>
 
         {/* Appearance & Themes */}
