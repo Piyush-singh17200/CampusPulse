@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { resolveCanonicalOrigin } from "./canonical-url";
+
 const publicEnvSchema = z.object({
   NEXT_PUBLIC_APP_URL: z.string().url("NEXT_PUBLIC_APP_URL must be a valid absolute URL."),
 });
@@ -14,4 +16,6 @@ if (!parsed.success) {
   throw new Error("NEXT_PUBLIC_APP_URL is required in production and must be an absolute URL.");
 }
 
-export const publicEnv = Object.freeze(parsed.data);
+export const publicEnv = Object.freeze({
+  NEXT_PUBLIC_APP_URL: resolveCanonicalOrigin(parsed.data.NEXT_PUBLIC_APP_URL),
+});

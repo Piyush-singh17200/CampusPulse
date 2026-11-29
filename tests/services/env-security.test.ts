@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { buildGoogleCallbackUrl, resolveCanonicalOrigin } from "@/config/canonical-url";
 import { serverEnvSchema } from "@/config/env";
 
 const baseEnv = {
@@ -118,5 +119,33 @@ describe("Google OAuth environment validation", () => {
       expect(parsed.data.GOOGLE_CLIENT_ID).toBeUndefined();
       expect(parsed.data.GOOGLE_CLIENT_SECRET).toBeUndefined();
     }
+  });
+});
+
+describe("Canonical OAuth and app origin resolution", () => {
+  it("normalizes trailing slashes and preserves local and custom origins", () => {
+    expect(resolveCanonicalOrigin("http://localhost:3000/", {})).toBe("http://localhost:3000");
+    expect(buildGoogleCallbackUrl("http://localhost:3000/")).toBe(
+      "http://localhost:3000/api/auth/callback/google",
+    );
+
+    expect(
+      resolveCanonicalOrigin("https://events.campuspulse.edu/", {
+        VERCEL_ENV: "production",
+        VERCEL_PROJECT_PRODUCTION_URL: "campus-pulse-egdi.vercel.app",
+      }),
+    ).toBe("https://events.campuspulse.edu");
+  });
+
+  it("corrects stale .vercel.app hostnames on Vercel production deployments", () => {
+    const origin = resolveCanonicalOrigin("https://campuspulse-piyush-singh17200.vercel.app/", {
+      VERCEL_ENV: "production",
+      VERCEL_PROJECT_PRODUCTION_URL: "campus-pulse-egdi.vercel.app",
+    });
+
+    expect(origin).toBe("https://campus-pulse-egdi.vercel.app");
+    expect(buildGoogleCallbackUrl(origin)).toBe(
+      "https://campus-pulse-egdi.vercel.app/api/auth/callback/google",
+    );
   });
 });

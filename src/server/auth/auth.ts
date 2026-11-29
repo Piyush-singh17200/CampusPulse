@@ -4,6 +4,7 @@ import { prismaAdapter } from "@better-auth/prisma-adapter";
 import { betterAuth } from "better-auth";
 import { nextCookies } from "better-auth/next-js";
 
+import { buildGoogleCallbackUrl, resolveCanonicalOrigin } from "@/config/canonical-url";
 import { env, isGoogleOAuthConfigured } from "@/config/env";
 import { prisma } from "@/server/db/client";
 
@@ -18,16 +19,13 @@ import { hashPassword, verifyPassword } from "./password";
 
 const appOrigin = new URL(env.NEXT_PUBLIC_APP_URL).origin;
 const authOrigin = new URL(env.BETTER_AUTH_URL).origin;
-const usesHttps = new URL(env.BETTER_AUTH_URL).protocol === "https:";
-// Production cookies must always carry Secure, even if a deployment has not
-// yet corrected an HTTP base URL. Local/test HTTP remains usable outside
-// production. Production deployments must still use HTTPS end-to-end.
-const secureCookies = usesHttps || process.env.NODE_ENV === "production";
 
 export type AuthInstanceOverrides = {
+  baseURL?: string;
   google?: {
     clientId: string;
     clientSecret: string;
+    redirectURI?: string;
   } | null;
 };
 
@@ -48,12 +46,21 @@ function resolveGoogleConfig(overrides?: AuthInstanceOverrides) {
 
 export function createAuthInstance(overrides?: AuthInstanceOverrides) {
   const googleConfig = resolveGoogleConfig(overrides);
+  const effectiveAuthOrigin = resolveCanonicalOrigin(overrides?.baseURL ?? authOrigin);
+  const effectiveAppOrigin = overrides?.baseURL ? effectiveAuthOrigin : appOrigin;
+  // Production cookies must always carry Secure, even if a deployment has not
+  // yet corrected an HTTP base URL. Local/test HTTP remains usable outside
+  // production. Production deployments must still use HTTPS end-to-end.
+  const secureCookies =
+    new URL(effectiveAuthOrigin).protocol === "https:" || process.env.NODE_ENV === "production";
+  const googleRedirectUri =
+    googleConfig?.redirectURI ?? buildGoogleCallbackUrl(effectiveAuthOrigin);
 
   return betterAuth({
     appName: "CampusPulse",
-    baseURL: env.BETTER_AUTH_URL,
+    baseURL: effectiveAuthOrigin,
     secret: env.BETTER_AUTH_SECRET,
-    trustedOrigins: Array.from(new Set([appOrigin, authOrigin])),
+    trustedOrigins: Array.from(new Set([effectiveAppOrigin, effectiveAuthOrigin])),
     database: prismaAdapter(prisma, {
       provider: "postgresql",
       transaction: true,
@@ -99,6 +106,7 @@ export function createAuthInstance(overrides?: AuthInstanceOverrides) {
             google: {
               clientId: googleConfig.clientId,
               clientSecret: googleConfig.clientSecret,
+              redirectURI: googleRedirectUri,
               prompt: "select_account",
               disableSignUp: false,
               disableImplicitSignUp: false,

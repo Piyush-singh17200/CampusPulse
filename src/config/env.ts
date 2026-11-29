@@ -2,6 +2,8 @@ import "server-only";
 
 import { z } from "zod";
 
+import { resolveCanonicalOrigin } from "./canonical-url";
+
 const booleanStringSchema = z
   .enum(["true", "false"])
   .default("false")
@@ -222,7 +224,11 @@ if (!parsed.success) {
   throw new Error(`Invalid environment configuration. ${details}`);
 }
 
-export const env = Object.freeze(parsed.data);
+export const env = Object.freeze({
+  ...parsed.data,
+  NEXT_PUBLIC_APP_URL: resolveCanonicalOrigin(parsed.data.NEXT_PUBLIC_APP_URL),
+  BETTER_AUTH_URL: resolveCanonicalOrigin(parsed.data.BETTER_AUTH_URL),
+});
 
 export function isGoogleOAuthConfigured(
   config: Pick<typeof env, "GOOGLE_CLIENT_ID" | "GOOGLE_CLIENT_SECRET"> = env,

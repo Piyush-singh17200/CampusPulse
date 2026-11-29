@@ -20,6 +20,7 @@ import {
   assertStudentDashboard,
 } from "@/server/dashboards/access";
 import { prisma } from "@/server/db/client";
+import { signInWithPassword } from "@tests/helpers/auth";
 import { resetDatabase } from "@tests/helpers/db";
 import { createClub, createCollege, createUser } from "@tests/helpers/factories";
 
@@ -46,6 +47,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
 });
 
 function createGoogleAuth() {
@@ -203,6 +205,7 @@ async function runGoogleOAuthFlow(
   expect(authUrl.origin).toBe("https://accounts.google.com");
   expect(authUrl.searchParams.get("client_id")).toBe(GOOGLE_CLIENT_ID);
   expect(authUrl.searchParams.get("redirect_uri")).toBe(`${APP_ORIGIN}/api/auth/callback/google`);
+  expect(authUrl.searchParams.get("prompt")).toBe("select_account");
 
   const rawState = authUrl.searchParams.get("state") ?? "";
   const state = callbackOverrides?.tamperState ? callbackOverrides.tamperState(rawState) : rawState;
@@ -644,5 +647,69 @@ describe("Google OAuth authentication and security boundaries", () => {
       }),
     );
     expect(resetRes.status).toBe(404);
+  });
+
+  it("emits exact production/local Google redirect URIs with account chooser and preserves password login", async () => {
+    const prodOrigin = "https://campus-pulse-egdi.vercel.app";
+    const prodAuth = createAuthInstance({
+      baseURL: `${prodOrigin}/`,
+      google: {
+        clientId: GOOGLE_CLIENT_ID,
+        clientSecret: GOOGLE_CLIENT_SECRET,
+      },
+    });
+
+    const prodInit = await prodAuth.handler(
+      new Request(`${prodOrigin}/api/auth/sign-in/social`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: prodOrigin },
+        body: JSON.stringify({
+          provider: "google",
+          callbackURL: "/auth/redirect",
+          errorCallbackURL: "/login",
+        }),
+      }),
+    );
+    expect(prodInit.status).toBe(200);
+    const prodUrl = new URL(((await prodInit.json()) as { url: string }).url);
+    expect(prodUrl.searchParams.get("redirect_uri")).toBe(
+      "https://campus-pulse-egdi.vercel.app/api/auth/callback/google",
+    );
+    expect(prodUrl.searchParams.get("prompt")).toBe("select_account");
+
+    // Verify canonical Vercel fallback corrects a stale *.vercel.app hostname in production.
+    vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "campus-pulse-egdi.vercel.app");
+    const driftedAuth = createAuthInstance({
+      baseURL: "https://campuspulse-piyush-singh17200.vercel.app",
+      google: {
+        clientId: GOOGLE_CLIENT_ID,
+        clientSecret: GOOGLE_CLIENT_SECRET,
+      },
+    });
+    const driftedInit = await driftedAuth.handler(
+      new Request(`${prodOrigin}/api/auth/sign-in/social`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: prodOrigin },
+        body: JSON.stringify({ provider: "google", callbackURL: "/auth/redirect" }),
+      }),
+    );
+    expect(driftedInit.status).toBe(200);
+    const driftedUrl = new URL(((await driftedInit.json()) as { url: string }).url);
+    expect(driftedUrl.searchParams.get("redirect_uri")).toBe(
+      "https://campus-pulse-egdi.vercel.app/api/auth/callback/google",
+    );
+    expect(driftedUrl.searchParams.get("prompt")).toBe("select_account");
+
+    // Email/password authentication continues working alongside Google OAuth.
+    const college = await createCollege();
+    const { user } = await registerStudent({
+      name: "Password Student",
+      email: "password.user@campus.test",
+      password: "CampusPulse!2026",
+      collegeId: college.id,
+    });
+    const passwordSignIn = await signInWithPassword(user.email, "CampusPulse!2026");
+    expect(passwordSignIn.status).toBe(200);
   });
 });
