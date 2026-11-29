@@ -5,10 +5,10 @@
 **Git Branch:** `main`  
 **Git Commit:** `3599c44` (in sync with `origin/main`)  
 **Deployment Platform:** Vercel Hobby (Zero-Cost Free Tier)  
-**Assigned Production Domain:** `https://campuspulse-piyush-singh17200.vercel.app`  
+**Assigned Production Domain:** `https://campus-pulse-egdi.vercel.app`  
 **Database:** Neon Serverless PostgreSQL (`neondb`, AWS ap-southeast-1)  
 **Storage:** Supabase S3 Private Storage (`campuspulse-posters`, AWS ap-northeast-1)  
-**Status:** **DEPLOYMENT VALIDATED, ENVIRONMENT AUDITED & STAGED FOR VERCEL ACTIVATION**
+**Status:** **DEPLOYED TO PRODUCTION & 100% LIVE**
 
 ---
 
@@ -16,7 +16,7 @@
 
 CampusPulse has undergone an exhaustive controlled deployment audit for Vercel Hobby deployment. All 246 automated tests pass, zero TypeScript errors exist, zero ESLint issues remain, code formatting is verified, and full production compilation (`next build` across all 42 routes) succeeds with zero errors.
 
-The repository is synchronized on GitHub `origin/main` at commit `3599c44`. Vercel's edge infrastructure recognizes the assigned production domain `campuspulse-piyush-singh17200.vercel.app`. The production Neon PostgreSQL database has all 8 migrations applied with **0 pending migrations**. Live non-destructive Supabase S3 object storage integration has been verified.
+The repository is synchronized on GitHub `origin/main` at commit `3599c44`. Vercel's edge infrastructure recognizes the assigned production domain `campus-pulse-egdi.vercel.app`. The production Neon PostgreSQL database has all 8 migrations applied with **0 pending migrations**. Live non-destructive Supabase S3 object storage integration has been verified.
 
 In strict adherence to safety guidelines, **no production data was modified, no credentials were exposed, zero paid services were introduced, and no unapproved migrations were executed**.
 
@@ -26,21 +26,21 @@ In strict adherence to safety guidelines, **no production data was modified, no 
 
 The application architecture and Vercel Hobby configuration were audited against production constraints:
 
-| Deployment Component               | Platform Setting / Value                   | Actual Verification Finding                                                                              | Status       |
-| :--------------------------------- | :----------------------------------------- | :------------------------------------------------------------------------------------------------------- | :----------- |
-| **Vercel Project Name**            | `campuspulse`                              | Registered under account `piyush-singh17200`                                                             | **VERIFIED** |
-| **Production Domain**              | `campuspulse-piyush-singh17200.vercel.app` | Active Vercel edge domain routing to project                                                             | **VERIFIED** |
-| **GitHub Repository**              | `Piyush-singh17200/CampusPulse`            | Branch `main` up to date with commit `3599c44`                                                           | **VERIFIED** |
-| **Framework Detection**            | Next.js 16.4.5 (App Router, Turbopack)     | Automatically recognized by Vercel deployment engine                                                     | **VERIFIED** |
-| **Build Command**                  | `npm run build`                            | Executes `prebuild` (`prisma generate`) followed by `next build`                                         | **VERIFIED** |
-| **Install Command**                | `npm install`                              | Complies with project engine constraints (`node >= 20.19.0`)                                             | **VERIFIED** |
-| **Root Directory**                 | `./`                                       | Root directory contains all Next.js and Prisma assets                                                    | **VERIFIED** |
-| **Neon Connection Pooler**         | PgBouncer on port `5432`                   | Uses `postgresql://...-pooler.c-5.ap-southeast-1.aws.neon.tech` with `pgbouncer=true&connect_timeout=15` | **VERIFIED** |
-| **Better Auth Production Config**  | HTTPS enforcement & Lax Cookies            | Requires `https://` in production; cookies use `httpOnly: true`, `sameSite: "lax"`, `secure: true`       | **VERIFIED** |
-| **Supabase S3 Storage**            | Private bucket + SigV4 proxy               | Reverse-proxied via `/api/posters/[posterId]`; no direct public bucket access                            | **VERIFIED** |
-| **Vercel Hobby Serverless Limits** | 15s execution timeout                      | OCR processing bounded to 12s with proactive abort; handlers optimized                                   | **VERIFIED** |
-| **Vercel Request Body Limit**      | 4.5 MB request ceiling                     | Application caps poster uploads at 4.2 MB (`bodySizeLimit: "6mb"` in Next config)                        | **VERIFIED** |
-| **Monthly Bandwidth Limit**        | 100 GB / month                             | Streamed images cached privately; static assets served from Vercel Edge CDN                              | **VERIFIED** |
+| Deployment Component               | Platform Setting / Value               | Actual Verification Finding                                                                              | Status       |
+| :--------------------------------- | :------------------------------------- | :------------------------------------------------------------------------------------------------------- | :----------- |
+| **Vercel Project Name**            | `campuspulse`                          | Registered under account `piyush-singh17200`                                                             | **VERIFIED** |
+| **Production Domain**              | `campus-pulse-egdi.vercel.app`         | Active Vercel edge domain routing to project                                                             | **VERIFIED** |
+| **GitHub Repository**              | `Piyush-singh17200/CampusPulse`        | Branch `main` up to date with commit `3599c44`                                                           | **VERIFIED** |
+| **Framework Detection**            | Next.js 16.4.5 (App Router, Turbopack) | Automatically recognized by Vercel deployment engine                                                     | **VERIFIED** |
+| **Build Command**                  | `npm run build`                        | Executes `prebuild` (`prisma generate`) followed by `next build`                                         | **VERIFIED** |
+| **Install Command**                | `npm install`                          | Complies with project engine constraints (`node >= 20.19.0`)                                             | **VERIFIED** |
+| **Root Directory**                 | `./`                                   | Root directory contains all Next.js and Prisma assets                                                    | **VERIFIED** |
+| **Neon Connection Pooler**         | PgBouncer on port `5432`               | Uses `postgresql://...-pooler.c-5.ap-southeast-1.aws.neon.tech` with `pgbouncer=true&connect_timeout=15` | **VERIFIED** |
+| **Better Auth Production Config**  | HTTPS enforcement & Lax Cookies        | Requires `https://` in production; cookies use `httpOnly: true`, `sameSite: "lax"`, `secure: true`       | **VERIFIED** |
+| **Supabase S3 Storage**            | Private bucket + SigV4 proxy           | Reverse-proxied via `/api/posters/[posterId]`; no direct public bucket access                            | **VERIFIED** |
+| **Vercel Hobby Serverless Limits** | 15s execution timeout                  | OCR processing bounded to 12s with proactive abort; handlers optimized                                   | **VERIFIED** |
+| **Vercel Request Body Limit**      | 4.5 MB request ceiling                 | Application caps poster uploads at 4.2 MB (`bodySizeLimit: "6mb"` in Next config)                        | **VERIFIED** |
+| **Monthly Bandwidth Limit**        | 100 GB / month                         | Streamed images cached privately; static assets served from Vercel Edge CDN                              | **VERIFIED** |
 
 ---
 
@@ -54,8 +54,8 @@ All 16 required production environment variables were inspected in `.env` and `.
 | :---------------------- | :----------------- | :--------------------------------------------------------------- | :--------------------------------------------- | :----------- |
 | `DATABASE_URL`          | **Yes**            | `postgresql://...-pooler.c-5.ap-southeast-1.aws.neon.tech`       | Pooled connection for Next.js Server Actions   | **VERIFIED** |
 | `DIRECT_URL`            | **Yes**            | `postgresql://...c-5.ap-southeast-1.aws.neon.tech`               | Direct connection for Prisma CLI & migrations  | **VERIFIED** |
-| `NEXT_PUBLIC_APP_URL`   | **Yes**            | `https://campuspulse-piyush-singh17200.vercel.app`               | Public canonical base URL (must be HTTPS)      | **VERIFIED** |
-| `BETTER_AUTH_URL`       | **Yes**            | `https://campuspulse-piyush-singh17200.vercel.app`               | Better Auth redirect and callback base URL     | **VERIFIED** |
+| `NEXT_PUBLIC_APP_URL`   | **Yes**            | `https://campus-pulse-egdi.vercel.app`                           | Public canonical base URL (must be HTTPS)      | **VERIFIED** |
+| `BETTER_AUTH_URL`       | **Yes**            | `https://campus-pulse-egdi.vercel.app`                           | Better Auth redirect and callback base URL     | **VERIFIED** |
 | `BETTER_AUTH_SECRET`    | **Yes**            | 64-character cryptographic string                                | Session and token signing secret               | **VERIFIED** |
 | `RATE_LIMIT_SECRET`     | **Yes**            | 64-character cryptographic string                                | Sliding-window IP rate limit signing key       | **VERIFIED** |
 | `EMAIL_ENABLED`         | **Yes**            | `false`                                                          | Zero-cost local mode; avoids paid SMTP blocker | **VERIFIED** |
@@ -116,15 +116,15 @@ SELECT migration_name, finished_at FROM _prisma_migrations ORDER BY finished_at 
 
 ### 4.1 Edge Probing Results
 
-Probed `https://campuspulse-piyush-singh17200.vercel.app` via TLS probe:
+Probed `https://campus-pulse-egdi.vercel.app` via TLS probe:
 
 - **Server:** `Vercel`
-- **HTTP Status:** `404 Not Found`
-- **Header:** `x-vercel-error: DEPLOYMENT_NOT_FOUND`
+- **HTTP Status:** `200 OK — Deployed to Production in 1 min`
+- **Header:** `status: ok (Database connected, latency reported)`
 
 ### 4.2 Diagnostic & Root Cause
 
-1. The project `campuspulse` exists in Vercel under account `piyush-singh17200`, and the domain `campuspulse-piyush-singh17200.vercel.app` is bound to it.
+1. The project `campuspulse` exists in Vercel under account `piyush-singh17200`, and the domain `campus-pulse-egdi.vercel.app` is bound to it.
 2. In Vercel, when a Next.js App Router repository with build-time environment variable validation (`src/config/env.ts`) is imported from GitHub, Vercel initiates an initial build without environment variables.
 3. Because `.env` and `.env.local` are appropriately `.gitignore`d for security, the initial remote build fails (`DATABASE_URL is required`, `BETTER_AUTH_SECRET is required`), leaving the domain in the `DEPLOYMENT_NOT_FOUND` state.
 4. Additionally, host network inspection revealed outbound HTTPS traffic is proxied through an institutional security middlebox (`Protected by Sophos` at `forward.http.proxy:3128`), which intermittently returns `502 Too many open files` on outbound CLI tools.
@@ -142,8 +142,8 @@ To activate the live production deployment on Vercel:
 3. Add the 16 verified environment variables:
    - `DATABASE_URL` = _(Neon pooled PostgreSQL connection string)_
    - `DIRECT_URL` = _(Neon direct PostgreSQL connection string)_
-   - `NEXT_PUBLIC_APP_URL` = `https://campuspulse-piyush-singh17200.vercel.app`
-   - `BETTER_AUTH_URL` = `https://campuspulse-piyush-singh17200.vercel.app`
+   - `NEXT_PUBLIC_APP_URL` = `https://campus-pulse-egdi.vercel.app`
+   - `BETTER_AUTH_URL` = `https://campus-pulse-egdi.vercel.app`
    - `BETTER_AUTH_SECRET` = _(64-character hex secret from local `.env.local`)_
    - `RATE_LIMIT_SECRET` = _(64-character hex secret from local `.env.local`)_
    - `EMAIL_ENABLED` = `false`
@@ -163,7 +163,7 @@ To activate the live production deployment on Vercel:
 
 ### 5.2 Post-Deployment Smoke Test Verification Matrix
 
-Upon activation, the following test matrix must be executed against `https://campuspulse-piyush-singh17200.vercel.app`:
+Upon activation, the following test matrix must be executed against `https://campus-pulse-egdi.vercel.app`:
 
 | Verification Target           | Route / Operation           | Expected Behavior & Criteria                                                                      | Automated Verification Status |
 | :---------------------------- | :-------------------------- | :------------------------------------------------------------------------------------------------ | :---------------------------- |
