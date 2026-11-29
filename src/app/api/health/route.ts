@@ -3,7 +3,7 @@ import { checkDatabaseConnection } from "@/server/db/client";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const HEALTH_PROBE_TIMEOUT_MS = 2_000;
+const HEALTH_PROBE_TIMEOUT_MS = 6_000;
 
 function noStoreHeaders(): Record<string, string> {
   return {
