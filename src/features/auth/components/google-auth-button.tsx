@@ -85,3 +85,25 @@ export function GoogleAuthButton({ configured }: { configured: boolean }) {
     </div>
   );
 }
+
+export function GoogleAuthSection({
+  configured,
+  dividerLabel,
+}: {
+  configured: boolean;
+  dividerLabel: string;
+}) {
+  return (
+    <>
+      <GoogleAuthButton configured={configured} />
+
+      <div className="relative flex items-center py-0.5" aria-hidden="true">
+        <div className="h-px flex-1 bg-line" />
+        <span className="px-3 text-[11px] font-medium uppercase tracking-[0.14em] text-muted">
+          {dividerLabel}
+        </span>
+        <div className="h-px flex-1 bg-line" />
+      </div>
+    </>
+  );
+}

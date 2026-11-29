@@ -6,7 +6,7 @@ import { useActionState } from "react";
 import { Field, Input } from "@/components/ui/field";
 import { loginAction } from "@/features/auth/actions";
 import { FormMessage, SubmitButton } from "@/features/auth/components/form-feedback";
-import { GoogleAuthButton } from "@/features/auth/components/google-auth-button";
+import { GoogleAuthSection } from "@/features/auth/components/google-auth-button";
 import { PasswordInput } from "@/features/auth/components/password-input";
 import { initialAuthState } from "@/features/auth/types";
 
@@ -42,15 +42,7 @@ export function LoginForm({
         </div>
       ) : null}
 
-      <GoogleAuthButton configured={googleConfigured} />
-
-      <div className="relative flex items-center py-0.5" aria-hidden="true">
-        <div className="h-px flex-1 bg-line" />
-        <span className="px-3 text-[11px] font-medium uppercase tracking-[0.14em] text-muted">
-          Or sign in with email
-        </span>
-        <div className="h-px flex-1 bg-line" />
-      </div>
+      <GoogleAuthSection configured={googleConfigured} dividerLabel="Or sign in with email" />
 
       <form action={formAction} className="space-y-5" noValidate>
         <FormMessage state={state} />
