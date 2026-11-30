@@ -71,8 +71,12 @@ export default async function AccountPage() {
     isCurrent: s.id === user.sessionId,
   }));
 
-  // Load notification preferences
-  const notificationPreferences = await getNotificationPreferences(user);
+  // College-scoped notification preferences only apply to accounts bound to a college tenant.
+  // SUPER_ADMIN accounts operate platform-wide (collegeId: null).
+  const supportsCollegeNotifications = user.role !== "SUPER_ADMIN" && Boolean(user.collegeId);
+  const notificationPreferences = supportsCollegeNotifications
+    ? await getNotificationPreferences(user)
+    : null;
 
   const sessionExpiry = new Intl.DateTimeFormat("en", {
     dateStyle: "medium",
@@ -261,12 +265,50 @@ export default async function AccountPage() {
             In-App Notifications
           </h2>
         </div>
-        <p className="mt-3 text-xs leading-5 text-muted">
-          Control which categories of in-app activity notifications are generated for your account.
-        </p>
-        <div className="mt-5">
-          <NotificationPreferenceForm initial={notificationPreferences} />
-        </div>
+        {notificationPreferences ? (
+          <>
+            <p className="mt-3 text-xs leading-5 text-muted">
+              Control which categories of in-app activity notifications are generated for your
+              account.
+            </p>
+            <div className="mt-5">
+              <NotificationPreferenceForm initial={notificationPreferences} />
+            </div>
+          </>
+        ) : user.role === "SUPER_ADMIN" ? (
+          <div className="mt-4 space-y-2 text-xs leading-5 text-muted">
+            <p className="font-semibold text-ink">Platform-level governance scope</p>
+            <p>
+              Super Administrator accounts operate across all colleges without a single college
+              tenant, so college-scoped registration, attendance, and feedback notifications do not
+              apply.
+            </p>
+            <p>
+              Review platform-wide activity and audit trails in the{" "}
+              <Link
+                href="/platform"
+                className="font-bold text-forest underline decoration-forest underline-offset-4 hover:text-signal-dark"
+              >
+                Platform Administration workspace
+              </Link>
+              .
+            </p>
+          </div>
+        ) : (
+          <div className="mt-4 space-y-2 text-xs leading-5 text-muted">
+            <p className="font-semibold text-ink">Campus selection required</p>
+            <p>
+              Notification preferences become available once your account is associated with a
+              college campus.{" "}
+              <Link
+                href="/onboarding"
+                className="font-bold text-forest underline decoration-forest underline-offset-4 hover:text-signal-dark"
+              >
+                Complete campus setup →
+              </Link>
+            </p>
+          </div>
+        )}
       </section>
 
       {/* Privacy & Account Boundaries */}
