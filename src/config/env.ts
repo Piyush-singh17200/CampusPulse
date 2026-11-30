@@ -183,12 +183,19 @@ export const serverEnvSchema = z
     }
   });
 
+const previewAppUrl =
+  process.env.VERCEL_ENV === "preview" && process.env.VERCEL_URL
+    ? `https://${process.env.VERCEL_URL}`
+    : undefined;
+
+const resolvedAppUrl = process.env.NEXT_PUBLIC_APP_URL ?? previewAppUrl;
+
 const parsed = serverEnvSchema.safeParse({
   DATABASE_URL: process.env.DATABASE_URL,
   DIRECT_URL: process.env.DIRECT_URL,
-  NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
+  NEXT_PUBLIC_APP_URL: resolvedAppUrl,
   BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET,
-  BETTER_AUTH_URL: process.env.BETTER_AUTH_URL ?? process.env.NEXT_PUBLIC_APP_URL,
+  BETTER_AUTH_URL: process.env.BETTER_AUTH_URL ?? resolvedAppUrl,
   RATE_LIMIT_SECRET: process.env.RATE_LIMIT_SECRET,
   GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
   GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET,
