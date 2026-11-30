@@ -713,6 +713,7 @@ export async function updateNotificationPreferencesAction(
       attendanceUpdates: boolField(formData, "attendanceUpdates"),
       feedbackUpdates: boolField(formData, "feedbackUpdates"),
     });
+    revalidatePath("/account");
     revalidatePath("/student/notifications");
     return success("Notification preferences saved.");
   } catch (error) {
