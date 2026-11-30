@@ -273,6 +273,7 @@ export async function createEventAction(
   try {
     const user = await limitedActor(RATE_LIMITS.eventWriteUser);
     const clubId = field(formData, "clubId");
+    const submitForApproval = field(formData, "intent") !== "draft";
     const poster = await readPosterFile(formData);
 
     if (poster) {
@@ -296,6 +297,13 @@ export async function createEventAction(
         );
       }
     }
+
+    if (submitForApproval && !posterUploadFailed) {
+      await transitionEvent(user, {
+        eventId: created.id,
+        to: "PENDING_APPROVAL",
+      });
+    }
   } catch (error) {
     return errorState(error);
   }
@@ -308,6 +316,9 @@ export async function createEventAction(
   revalidatePath("/club/events");
   revalidatePath(`/club/events/${created.id}`);
   revalidatePath(`/club/events/${created.id}/edit`);
+  revalidatePath("/college");
+  revalidatePath("/college/approvals");
+  revalidatePath("/college/events");
 
   if (posterUploadFailed) {
     redirect(`/club/events/${created.id}/edit?club=${created.clubId}&posterError=1`);

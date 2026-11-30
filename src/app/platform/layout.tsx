@@ -18,8 +18,15 @@ const navItems: DashboardNavItem[] = [
   { href: "/platform/settings", label: "Settings", icon: "settings", group: "Governance" },
 ];
 
+const DESIGNATED_DEMO_SUPER_ADMIN_EMAIL = "demo.super@campuspulse.example";
+
+function isDesignatedDemoSuperAdmin(email: string): boolean {
+  return email.trim().toLowerCase() === DESIGNATED_DEMO_SUPER_ADMIN_EMAIL;
+}
+
 export default async function PlatformLayout({ children }: { children: ReactNode }) {
   const user = await requireDashboardRole("SUPER_ADMIN");
+  const isDemoSuperAdmin = isDesignatedDemoSuperAdmin(user.email);
 
   return (
     <DashboardShell
@@ -30,7 +37,22 @@ export default async function PlatformLayout({ children }: { children: ReactNode
       navItems={navItems}
       tone="ink"
     >
-      {!user.emailVerified ? (
+      {!user.emailVerified && isDemoSuperAdmin ? (
+        <div
+          role="status"
+          className="mb-6 flex flex-col gap-2 rounded-xl border border-line bg-paper-dim/70 p-4 text-xs text-muted sm:flex-row sm:items-center sm:justify-between"
+        >
+          <span>
+            <strong className="text-ink">Demo Environment Notice:</strong> Signed in with the
+            designated demonstration account (<span className="font-mono">{user.email}</span>).
+            Email verification and outbound email delivery are disabled in this demonstration
+            environment.
+          </span>
+          <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider text-muted">
+            Demo Mode
+          </span>
+        </div>
+      ) : !user.emailVerified ? (
         <div
           role="status"
           className="mb-6 flex flex-col gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-900 dark:text-amber-200 sm:flex-row sm:items-center sm:justify-between"

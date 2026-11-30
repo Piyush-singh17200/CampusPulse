@@ -241,14 +241,26 @@ export function EventForm({
       ) : null}
 
       <div className="flex flex-wrap items-center gap-3 border-t border-line pt-5">
-        <Button type="submit" disabled={pending}>
-          {pending ? <LoaderCircle aria-hidden="true" className="size-4 animate-spin" /> : null}
-          {pending ? "Saving…" : mode === "create" ? "Save draft" : "Save changes"}
-        </Button>
+        {mode === "create" ? (
+          <>
+            <Button type="submit" name="intent" value="submit" disabled={pending}>
+              {pending ? <LoaderCircle aria-hidden="true" className="size-4 animate-spin" /> : null}
+              {pending ? "Submitting…" : "Submit for approval"}
+            </Button>
+            <Button type="submit" name="intent" value="draft" variant="outline" disabled={pending}>
+              Save draft
+            </Button>
+          </>
+        ) : (
+          <Button type="submit" disabled={pending}>
+            {pending ? <LoaderCircle aria-hidden="true" className="size-4 animate-spin" /> : null}
+            {pending ? "Saving…" : "Save changes"}
+          </Button>
+        )}
         <ActionMessage state={state} />
         <p className="text-xs text-muted">
           {mode === "create"
-            ? "Events are created as drafts. Submit the draft for college approval when ready."
+            ? "Submit directly for college approval, or save a draft to edit before submitting."
             : "Only draft or rejected events can be edited. Lifecycle changes use the actions on the event page."}
         </p>
       </div>

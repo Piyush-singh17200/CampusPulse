@@ -44,8 +44,8 @@ export default async function ClubCreateEventPage({
     <div className="space-y-6">
       <DashboardPageHeader
         eyebrow="Create event"
-        title="Start with a clear draft."
-        description="Save the essential details first. Drafts can be edited until you submit them for college approval."
+        title="List a new campus event."
+        description="Fill in the event details and submit directly for college approval, or save a draft to finish later."
         actions={
           <Link
             href={`/club/events?club=${data.club.id}`}

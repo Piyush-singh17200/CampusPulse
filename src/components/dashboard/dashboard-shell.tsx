@@ -11,6 +11,7 @@ import {
   ClipboardList,
   Compass,
   LayoutDashboard,
+  LoaderCircle,
   LogOut,
   Menu,
   MessageSquareText,
@@ -26,6 +27,7 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { useFormStatus } from "react-dom";
 
 import { BrandMark } from "@/components/brand-mark";
 import { Button, buttonStyles } from "@/components/ui/button";
@@ -98,6 +100,27 @@ function initials(name: string): string {
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase() ?? "")
     .join("");
+}
+
+function SignOutButton() {
+  const { pending } = useFormStatus();
+
+  return (
+    <Button
+      type="submit"
+      variant="outline"
+      size="sm"
+      disabled={pending}
+      className="w-full text-[11px]"
+    >
+      {pending ? (
+        <LoaderCircle aria-hidden="true" className="size-3.5 animate-spin" />
+      ) : (
+        <LogOut aria-hidden="true" className="size-3.5" />
+      )}
+      {pending ? "Signing out…" : "Sign out"}
+    </Button>
+  );
 }
 
 function isActive(pathname: string, item: DashboardNavItem): boolean {
@@ -278,10 +301,7 @@ export function DashboardShell({
             <ArrowUpRight aria-hidden="true" className="size-3" />
           </Link>
           <form action={logoutAction}>
-            <Button type="submit" variant="outline" size="sm" className="w-full text-[11px]">
-              <LogOut aria-hidden="true" className="size-3.5" />
-              Sign out
-            </Button>
+            <SignOutButton />
           </form>
         </div>
       </div>
