@@ -98,17 +98,105 @@ describe("registration service", () => {
     await expectDomainCode(registerForEvent(studentActor, { eventId: event.id }), "EVENT_NOT_OPEN");
   });
 
-  it("rejects registration for a full event", async () => {
+  it("puts a student on the waitlist when the event is full", async () => {
     const { event, studentActor } = await createRegistrationFixture({ capacity: 1 });
     const otherCollegeStudent = await createStudent(event.collegeId);
     const otherStudentActor = await actorForUser(otherCollegeStudent.user.id);
 
     await registerForEvent(studentActor, { eventId: event.id });
 
+    const waitlisted = await registerForEvent(otherStudentActor, { eventId: event.id });
+
+    expect(waitlisted.status).toBe("WAITLISTED");
+    expect(waitlisted.waitlisted).toBe(true);
+
+    const notification = await prisma.notification.findFirst({
+      where: { userId: otherCollegeStudent.user.id, title: "You joined the waitlist" },
+    });
+    expect(notification?.actionUrl).toBe(`/student/events/${event.id}`);
+  });
+
+  it("prevents duplicate waitlist entries", async () => {
+    const { event, studentActor } = await createRegistrationFixture({ capacity: 1 });
+    const second = await createStudent(event.collegeId);
+    const secondActor = await actorForUser(second.user.id);
+
+    await registerForEvent(studentActor, { eventId: event.id });
+    await registerForEvent(secondActor, { eventId: event.id });
+
     await expectDomainCode(
-      registerForEvent(otherStudentActor, { eventId: event.id }),
-      "EVENT_FULL",
+      registerForEvent(secondActor, { eventId: event.id }),
+      "ALREADY_WAITLISTED",
     );
+  });
+
+  it("promotes the earliest waitlisted student when a confirmed place is cancelled", async () => {
+    const { event, studentActor } = await createRegistrationFixture({ capacity: 1 });
+    const second = await createStudent(event.collegeId);
+    const third = await createStudent(event.collegeId);
+    const secondActor = await actorForUser(second.user.id);
+    const thirdActor = await actorForUser(third.user.id);
+
+    const confirmed = await registerForEvent(studentActor, { eventId: event.id });
+    const secondWaitlist = await registerForEvent(secondActor, { eventId: event.id });
+    await registerForEvent(thirdActor, { eventId: event.id });
+
+    await cancelRegistration(studentActor, { eventId: event.id });
+
+    const promoted = await prisma.eventRegistration.findUniqueOrThrow({
+      where: { id: secondWaitlist.id },
+    });
+    expect(promoted.status).toBe("CONFIRMED");
+    expect(promoted.cancelledAt).toBeNull();
+
+    const stillWaiting = await prisma.eventRegistration.findFirstOrThrow({
+      where: { eventId: event.id, studentProfileId: third.profile.id },
+    });
+    expect(stillWaiting.status).toBe("WAITLISTED");
+
+    const notification = await prisma.notification.findFirst({
+      where: { userId: second.user.id, title: "A place opened up" },
+    });
+    expect(notification?.body).toContain("from the waitlist");
+
+    const audit = await prisma.auditLog.findFirst({
+      where: {
+        entityType: "EventRegistration",
+        entityId: secondWaitlist.id,
+        action: "REGISTRATION_STATUS_CHANGED",
+        metadata: { path: ["source"], equals: "WAITLIST_PROMOTION" },
+      },
+    });
+    expect(audit?.actorUserId).toBe(studentActor.id);
+
+    const confirmedNow = await prisma.eventRegistration.findUniqueOrThrow({
+      where: { id: confirmed.id },
+    });
+    expect(confirmedNow.status).toBe("CANCELLED");
+  });
+
+  it("allows a waitlisted student to leave the waitlist", async () => {
+    const { event, studentActor } = await createRegistrationFixture({ capacity: 1 });
+    const second = await createStudent(event.collegeId);
+    const secondActor = await actorForUser(second.user.id);
+
+    await registerForEvent(studentActor, { eventId: event.id });
+    const waitlisted = await registerForEvent(secondActor, { eventId: event.id });
+
+    const cancelled = await cancelRegistration(secondActor, { eventId: event.id });
+
+    expect(waitlisted.status).toBe("WAITLISTED");
+    expect(cancelled.status).toBe("CANCELLED");
+
+    const notification = await prisma.notification.findFirst({
+      where: { userId: second.user.id, title: "Waitlist place released" },
+    });
+    expect(notification).not.toBeNull();
+
+    const confirmed = await prisma.eventRegistration.count({
+      where: { eventId: event.id, status: "CONFIRMED" },
+    });
+    expect(confirmed).toBe(1);
   });
 
   it("rejects registration after the deadline", async () => {
@@ -204,19 +292,16 @@ describe("registration service", () => {
       ),
     );
 
-    const fulfilled = results.filter((result) => result.status === "fulfilled");
-    const rejected = results.filter((result) => result.status === "rejected");
-
-    expect(fulfilled).toHaveLength(1);
-    expect(rejected).toHaveLength(3);
-    for (const result of rejected) {
-      expect((result as PromiseRejectedResult).reason).toMatchObject({ code: "EVENT_FULL" });
-    }
+    expect(results.filter((result) => result.status === "rejected")).toHaveLength(0);
 
     const confirmed = await prisma.eventRegistration.count({
       where: { eventId: event.id, status: "CONFIRMED" },
     });
+    const waitlisted = await prisma.eventRegistration.count({
+      where: { eventId: event.id, status: "WAITLISTED" },
+    });
     expect(confirmed).toBe(1);
+    expect(waitlisted).toBe(3);
   });
 
   it("prevents duplicate registrations under concurrency", async () => {

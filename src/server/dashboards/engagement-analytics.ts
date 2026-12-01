@@ -104,6 +104,7 @@ export function percentage(numerator: number, denominator: number): number | nul
 function emptyStatusCounts() {
   return {
     CONFIRMED: 0,
+    WAITLISTED: 0,
     CANCELLED: 0,
     ATTENDED: 0,
     NO_SHOW: 0,

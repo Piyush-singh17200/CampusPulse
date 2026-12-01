@@ -416,6 +416,7 @@ describe("student dashboard queries", () => {
       upcoming: 1,
       attended: 1,
       cancelled: 1,
+      waitlisted: 0,
       saved: 1,
     });
     expect(dashboard.unreadNotifications).toBe(1);
@@ -423,7 +424,13 @@ describe("student dashboard queries", () => {
     expect(dashboard.saved.map((event) => event.id)).toEqual([first.id]);
 
     const registrations = await getStudentRegistrations(fixture.studentActor);
-    expect(registrations.counts).toEqual({ total: 3, confirmed: 1, attended: 1, cancelled: 1 });
+    expect(registrations.counts).toEqual({
+      total: 3,
+      confirmed: 1,
+      attended: 1,
+      cancelled: 1,
+      waitlisted: 0,
+    });
     expect(registrations.upcoming.map((row) => row.event.id)).toEqual([first.id]);
     expect(registrations.past.map((row) => row.event.id).sort()).toEqual(
       [second.id, past.id].sort(),

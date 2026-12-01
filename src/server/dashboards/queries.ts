@@ -113,7 +113,7 @@ export async function getStudentDashboard(actor: AuthenticatedActor) {
         "Complete your student profile and interests to get personalized recommendations.",
       recent: [] as DashboardEvent[],
       saved: [] as DashboardEvent[],
-      counts: { registered: 0, upcoming: 0, attended: 0, cancelled: 0, saved: 0 },
+      counts: { registered: 0, upcoming: 0, attended: 0, cancelled: 0, waitlisted: 0, saved: 0 },
       unreadNotifications: 0,
       latestNotifications: [] as {
         id: string;
@@ -137,6 +137,7 @@ export async function getStudentDashboard(actor: AuthenticatedActor) {
     upcomingCount,
     attendedCount,
     cancelledCount,
+    waitlistedCount,
     savedCount,
     unreadNotifications,
     latestNotifications,
@@ -213,6 +214,14 @@ export async function getStudentDashboard(actor: AuthenticatedActor) {
         event: { deletedAt: null },
       },
     }),
+    prisma.eventRegistration.count({
+      where: {
+        collegeId: college.id,
+        studentProfileId: profile.id,
+        status: "WAITLISTED",
+        event: { deletedAt: null, startsAt: { gte: now } },
+      },
+    }),
     prisma.savedEvent.count({
       where: {
         collegeId: college.id,
@@ -265,6 +274,7 @@ export async function getStudentDashboard(actor: AuthenticatedActor) {
       upcoming: upcomingCount,
       attended: attendedCount,
       cancelled: cancelledCount,
+      waitlisted: waitlistedCount,
       saved: savedCount,
     },
     unreadNotifications,
@@ -447,8 +457,9 @@ export async function getStudentRegistrations(actor: AuthenticatedActor) {
   if (!profile || !college) {
     return {
       upcoming: [],
+      waitlisted: [],
       past: [],
-      counts: { total: 0, confirmed: 0, attended: 0, cancelled: 0 },
+      counts: { total: 0, confirmed: 0, attended: 0, cancelled: 0, waitlisted: 0 },
     };
   }
 
@@ -476,13 +487,17 @@ export async function getStudentRegistrations(actor: AuthenticatedActor) {
       if (registration.status === "CONFIRMED") accumulator.confirmed += 1;
       if (registration.status === "ATTENDED") accumulator.attended += 1;
       if (registration.status === "CANCELLED") accumulator.cancelled += 1;
+      if (registration.status === "WAITLISTED") accumulator.waitlisted += 1;
       return accumulator;
     },
-    { total: 0, confirmed: 0, attended: 0, cancelled: 0 },
+    { total: 0, confirmed: 0, attended: 0, cancelled: 0, waitlisted: 0 },
   );
 
   const upcoming = registrations.filter(
     (registration) => registration.event.startsAt >= now && registration.status === "CONFIRMED",
+  );
+  const waitlisted = registrations.filter(
+    (registration) => registration.event.startsAt >= now && registration.status === "WAITLISTED",
   );
   const conflictsByEventId = new Map<string, ScheduleConflict[]>();
 
@@ -513,9 +528,15 @@ export async function getStudentRegistrations(actor: AuthenticatedActor) {
       ...registration,
       conflicts: conflictsByEventId.get(registration.event.id) ?? [],
     })),
+    waitlisted: waitlisted.map((registration) => ({
+      ...registration,
+      conflicts: [] as ScheduleConflict[],
+    })),
     past: registrations
       .filter(
-        (registration) => registration.event.startsAt < now || registration.status !== "CONFIRMED",
+        (registration) =>
+          registration.status !== "WAITLISTED" &&
+          (registration.event.startsAt < now || registration.status !== "CONFIRMED"),
       )
       .map((registration) => ({
         ...registration,
@@ -685,6 +706,61 @@ export async function getStudentProfile(actor: AuthenticatedActor) {
   return getStudentContext(actor);
 }
 
+export async function getStudentClubApplications(actor: AuthenticatedActor) {
+  const { profile, college } = await getStudentContext(actor);
+
+  if (!profile || !college) {
+    return { profile, college, applications: [], memberships: [] };
+  }
+
+  const [applications, memberships] = await Promise.all([
+    prisma.club.findMany({
+      where: {
+        collegeId: college.id,
+        createdById: actor.id,
+        deletedAt: null,
+      },
+      select: {
+        ...clubSummarySelect,
+        memberships: {
+          where: { userId: actor.id },
+          select: { role: true, status: true },
+        },
+        _count: { select: { events: { where: { deletedAt: null } }, memberships: true } },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 20,
+    }),
+    prisma.clubMembership.findMany({
+      where: {
+        collegeId: college.id,
+        userId: actor.id,
+        status: { not: "LEFT" },
+        club: { deletedAt: null },
+      },
+      select: {
+        id: true,
+        role: true,
+        status: true,
+        joinedAt: true,
+        club: {
+          select: {
+            id: true,
+            name: true,
+            description: true,
+            status: true,
+            _count: { select: { events: { where: { deletedAt: null, status: "PUBLISHED" } } } },
+          },
+        },
+      },
+      orderBy: { joinedAt: "desc" },
+      take: 50,
+    }),
+  ]);
+
+  return { profile, college, applications, memberships };
+}
+
 export function registrationStatusLabel(status: RegistrationStatus): string {
   return status
     .toLowerCase()
@@ -741,6 +817,89 @@ export async function getClubWorkspace(actor: AuthenticatedActor, requestedClubI
   }
 
   return { clubs, club: clubs[0] ?? null };
+}
+
+export async function getClubMembers(actor: AuthenticatedActor, requestedClubId?: string) {
+  const workspace = await getClubWorkspace(actor, requestedClubId);
+
+  if (!workspace.club) {
+    return {
+      ...workspace,
+      members: [] as {
+        id: string;
+        userId: string;
+        role: string;
+        status: string;
+        joinedAt: Date;
+        user: {
+          id: string;
+          name: string;
+          email: string;
+          role: string;
+          status: string;
+          lastSeenAt: Date | null;
+        };
+      }[],
+      counts: { total: 0, active: 0, suspended: 0, managers: 0 },
+      currentRole: null as string | null,
+    };
+  }
+
+  const members = await prisma.clubMembership.findMany({
+    where: {
+      collegeId: workspace.club.collegeId,
+      clubId: workspace.club.id,
+      status: { not: "LEFT" },
+    },
+    select: {
+      id: true,
+      userId: true,
+      role: true,
+      status: true,
+      joinedAt: true,
+      user: {
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          role: true,
+          status: true,
+          lastSeenAt: true,
+        },
+      },
+    },
+    orderBy: [{ status: "asc" }, { role: "asc" }, { joinedAt: "asc" }],
+    take: 500,
+  });
+
+  const currentMembership = actor.clubMemberships.find(
+    (membership) => membership.clubId === workspace.club!.id && membership.status === "ACTIVE",
+  );
+
+  const counts = members.reduce(
+    (accumulator, member) => {
+      if (member.status === "ACTIVE" || member.status === "SUSPENDED") {
+        accumulator.total += 1;
+      }
+      if (member.status === "ACTIVE") accumulator.active += 1;
+      if (member.status === "SUSPENDED") accumulator.suspended += 1;
+      if (
+        member.status === "ACTIVE" &&
+        (member.role === "PRESIDENT" || member.role === "OFFICER")
+      ) {
+        accumulator.managers += 1;
+      }
+      return accumulator;
+    },
+    { total: 0, active: 0, suspended: 0, managers: 0 },
+  );
+
+  return {
+    ...workspace,
+    members,
+    counts,
+    currentRole: currentMembership?.role ?? null,
+  };
 }
 
 export async function getClubEventFormOptions(actor: AuthenticatedActor) {
@@ -936,7 +1095,7 @@ export async function getClubRegistrations(
       }[],
       selectedEvent: null,
       registrations: [],
-      counts: { total: 0, confirmed: 0, cancelled: 0, attended: 0, noShow: 0 },
+      counts: { total: 0, confirmed: 0, cancelled: 0, waitlisted: 0, attended: 0, noShow: 0 },
     };
   }
 
@@ -975,7 +1134,7 @@ export async function getClubRegistrations(
       events,
       selectedEvent: null,
       registrations: [],
-      counts: { total: 0, confirmed: 0, cancelled: 0, attended: 0, noShow: 0 },
+      counts: { total: 0, confirmed: 0, cancelled: 0, waitlisted: 0, attended: 0, noShow: 0 },
     };
   }
 
@@ -1005,11 +1164,12 @@ export async function getClubRegistrations(
       accumulator.total += 1;
       if (registration.status === "CONFIRMED") accumulator.confirmed += 1;
       if (registration.status === "CANCELLED") accumulator.cancelled += 1;
+      if (registration.status === "WAITLISTED") accumulator.waitlisted += 1;
       if (registration.status === "ATTENDED") accumulator.attended += 1;
       if (registration.status === "NO_SHOW") accumulator.noShow += 1;
       return accumulator;
     },
-    { total: 0, confirmed: 0, cancelled: 0, attended: 0, noShow: 0 },
+    { total: 0, confirmed: 0, cancelled: 0, waitlisted: 0, attended: 0, noShow: 0 },
   );
 
   return { ...workspace, events, selectedEvent, registrations, counts };

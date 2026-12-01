@@ -86,13 +86,19 @@ export default async function ClubRegistrationsPage({
 
       {data.selectedEvent ? (
         <>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
             <MetricCard label="Total" value={data.counts.total} detail="All registrations" />
             <MetricCard
               label="Confirmed"
               value={data.counts.confirmed}
               detail="Active places"
               tone="forest"
+            />
+            <MetricCard
+              label="Waitlist"
+              value={data.counts.waitlisted}
+              detail="Awaiting a place"
+              tone="signal"
             />
             <MetricCard label="Attended" value={data.counts.attended} detail="Checked in" />
             <MetricCard label="Cancelled" value={data.counts.cancelled} detail="Released places" />

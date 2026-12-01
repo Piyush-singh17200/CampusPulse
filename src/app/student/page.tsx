@@ -94,6 +94,11 @@ export default async function StudentOverviewPage() {
           ) : (
             <Badge variant="muted">All caught up</Badge>
           )}
+          {data.counts.waitlisted > 0 ? (
+            <Link href="/student/registrations">
+              <Badge variant="signal">{data.counts.waitlisted} on waitlist</Badge>
+            </Link>
+          ) : null}
           {interestNames.length ? (
             <span className="text-[11px] text-muted">
               Following {interestNames.slice(0, 2).join(" · ")}

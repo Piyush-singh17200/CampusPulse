@@ -9,6 +9,7 @@ const variants: Record<
   PUBLISHED: "forest",
   APPROVED: "forest",
   CONFIRMED: "forest",
+  WAITLISTED: "signal",
   ATTENDED: "forest",
   PENDING: "signal",
   PENDING_APPROVAL: "signal",

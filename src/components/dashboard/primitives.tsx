@@ -92,21 +92,21 @@ export function MetricCard({
     default: "border-line bg-paper text-ink",
     forest: "border-line bg-paper text-ink",
     signal: "border-line bg-paper text-ink",
-    ink: "border-ink bg-ink text-paper",
+    ink: "surface-deep border-ink bg-ink text-paper",
   }[tone];
 
   const labelClasses = {
     default: "text-muted",
     forest: "text-forest",
     signal: "text-signal-dark",
-    ink: "text-paper/55",
+    ink: "text-paper/75",
   }[tone];
 
   const detailClasses = {
     default: "text-muted",
     forest: "text-muted",
     signal: "text-muted",
-    ink: "text-paper/55",
+    ink: "text-paper/75",
   }[tone];
 
   const accentClasses = {

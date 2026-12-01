@@ -37,7 +37,7 @@ const roles: RoleOption[] = [
 
 function PreviewChrome({ role }: { role: RoleOption }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-ink px-4 py-3 text-paper sm:px-5">
+    <div className="surface-deep flex flex-wrap items-center justify-between gap-3 border-b border-line bg-ink px-4 py-3 text-paper sm:px-5">
       <div className="flex min-w-0 items-center gap-3">
         <div className="flex items-center gap-1.5" aria-hidden="true">
           <span className="size-1.5 rounded-full bg-paper/25" />
@@ -49,7 +49,7 @@ function PreviewChrome({ role }: { role: RoleOption }) {
         </span>
       </div>
       <div className="flex items-center gap-2">
-        <span className="hidden text-[9px] font-semibold uppercase tracking-[0.12em] text-paper/45 sm:inline">
+        <span className="hidden text-[9px] font-semibold uppercase tracking-[0.12em] text-paper/70 sm:inline">
           Illustrative workspace
         </span>
         <span className="grid size-6 place-items-center rounded-full border border-paper/20 bg-paper/10 text-[9px] font-bold">
@@ -109,7 +109,7 @@ function EventRow({
       <span
         className={cn(
           "grid size-7 shrink-0 place-items-center rounded-md",
-          accent ? "bg-signal text-ink" : "bg-sage text-forest",
+          accent ? "bg-signal text-[#16201b]" : "bg-sage text-forest",
         )}
         aria-hidden="true"
       >
@@ -153,29 +153,29 @@ function StudentPanel() {
         <div className="mt-4 overflow-hidden rounded-lg border border-forest/20 bg-forest text-paper">
           <div className="grid grid-cols-[3.2rem_1fr] gap-3 p-3.5">
             <div className="flex flex-col items-center justify-center rounded-md border border-paper/20 bg-paper/10 py-2">
-              <span className="text-[8px] font-bold uppercase tracking-[0.12em] text-signal">
+              <span className="text-[8px] font-bold uppercase tracking-[0.12em] text-paper">
                 Thu
               </span>
               <span className="font-display text-2xl leading-none">12</span>
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[8px] font-bold uppercase tracking-[0.14em] text-signal">
+                <span className="text-[8px] font-bold uppercase tracking-[0.14em] text-paper">
                   Next up
                 </span>
-                <span className="rounded-full border border-paper/20 px-1.5 py-0.5 text-[8px] font-semibold text-paper/65">
+                <span className="rounded-full border border-paper/20 px-1.5 py-0.5 text-[8px] font-semibold text-paper">
                   Registered
                 </span>
               </div>
               <p className="mt-1.5 truncate text-sm font-bold">Founders&apos; Table</p>
-              <p className="mt-1 flex items-center gap-1 text-[9px] text-paper/55">
+              <p className="mt-1 flex items-center gap-1 text-[9px] text-paper">
                 <MapPin aria-hidden="true" className="size-2.5" />
                 Innovation Studio · 6:30 PM
               </p>
             </div>
           </div>
           <div className="flex items-center justify-between gap-2 border-t border-paper/15 px-3.5 py-2.5">
-            <span className="flex items-center gap-1.5 text-[9px] font-medium text-paper/60">
+            <span className="flex items-center gap-1.5 text-[9px] font-medium text-paper">
               <CheckCircle2 aria-hidden="true" className="size-3 text-signal" />
               Matches your entrepreneurship interest
             </span>

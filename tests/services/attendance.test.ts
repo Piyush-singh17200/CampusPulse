@@ -2,7 +2,12 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { prisma } from "@/server/db/client";
 import { ActorNotAuthorizedError, DomainError, InvalidTransitionError } from "@/server/errors";
-import { correctAttendance, issueAttendanceQr, scanAttendance } from "@/services/attendance";
+import {
+  correctAttendance,
+  issueAttendanceQr,
+  markAttendance,
+  scanAttendance,
+} from "@/services/attendance";
 import { resetDatabase } from "@tests/helpers/db";
 import {
   actorForUser,
@@ -91,6 +96,36 @@ describe("QR attendance", () => {
     });
     expect(audits.some((audit) => audit.action === "ATTENDANCE_CREDENTIAL_ISSUED")).toBe(true);
     expect(audits.some((audit) => audit.action === "ATTENDANCE_RECORDED")).toBe(true);
+  });
+
+  it("blocks QR and manual attendance for a waitlisted registration", async () => {
+    const fixture = await createAttendanceFixture();
+    await prisma.eventRegistration.update({
+      where: { id: fixture.registration.id },
+      data: { status: "WAITLISTED" },
+    });
+
+    await expect(
+      issueAttendanceQr(fixture.studentActor, fixture.registration.id),
+    ).rejects.toBeInstanceOf(InvalidTransitionError);
+
+    await expect(
+      markAttendance(fixture.managerActor, {
+        registrationId: fixture.registration.id,
+        status: "ATTENDED",
+      }),
+    ).rejects.toBeInstanceOf(InvalidTransitionError);
+
+    const credential = await prisma.attendanceCredential.findUnique({
+      where: { registrationId: fixture.registration.id },
+    });
+    expect(credential).toBeNull();
+
+    const stored = await prisma.eventRegistration.findUniqueOrThrow({
+      where: { id: fixture.registration.id },
+    });
+    expect(stored.status).toBe("WAITLISTED");
+    expect(stored.checkedInAt).toBeNull();
   });
 
   it("rejects invalid, duplicate, wrong-event, expired, and revoked credentials", async () => {

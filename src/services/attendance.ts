@@ -149,6 +149,9 @@ export async function getStudentAttendanceView(actor: AuthenticatedActor, regist
 
   if (registration.status === "CANCELLED") {
     reason = "This registration was cancelled, so attendance is unavailable.";
+  } else if (registration.status === "WAITLISTED") {
+    reason =
+      "You are on the waitlist. Attendance becomes available only after a place is confirmed.";
   } else if (registration.status === "ATTENDED") {
     reason = "Attendance has already been recorded.";
   } else if (registration.status === "NO_SHOW") {
@@ -221,6 +224,11 @@ export async function issueAttendanceQr(actor: AuthenticatedActor, registrationI
 
     if (registration.status === "CANCELLED") {
       throw new InvalidTransitionError("Attendance is unavailable for a cancelled registration.");
+    }
+    if (registration.status === "WAITLISTED") {
+      throw new InvalidTransitionError(
+        "Attendance is unavailable until a waitlisted place is confirmed.",
+      );
     }
     if (registration.status === "ATTENDED") {
       throw new DomainError("CONFLICT", "Attendance has already been recorded.", 409);
@@ -374,6 +382,11 @@ export async function scanAttendance(actor: AuthenticatedActor, input: unknown) 
     if (credential.registration.status === "CANCELLED") {
       throw new InvalidTransitionError("This registration was cancelled.");
     }
+    if (credential.registration.status === "WAITLISTED") {
+      throw new InvalidTransitionError(
+        "This student is still on the waitlist and cannot be checked in.",
+      );
+    }
     if (credential.registration.status === "ATTENDED") {
       throw new DomainError(
         "CONFLICT",
@@ -498,6 +511,11 @@ export async function correctAttendance(actor: AuthenticatedActor, input: unknow
     if (registration.status === "CANCELLED") {
       throw new InvalidTransitionError(
         "Attendance cannot be recorded for a cancelled registration.",
+      );
+    }
+    if (registration.status === "WAITLISTED") {
+      throw new InvalidTransitionError(
+        "Attendance cannot be recorded until a waitlisted place is confirmed.",
       );
     }
     if (registration.status === data.status) {

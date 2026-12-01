@@ -59,7 +59,6 @@ export function SiteHeader({ user }: SiteHeaderProps = {}) {
         <a
           href="#top"
           className="flex items-center gap-2.5 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-forest"
-          aria-label={`${siteConfig.name} home`}
         >
           <BrandMark className="size-8 text-ink" />
           <span className="flex flex-col">

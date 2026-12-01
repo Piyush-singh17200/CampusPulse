@@ -42,7 +42,7 @@ function StudentPreview() {
     <div className="overflow-hidden rounded-xl border border-line bg-paper shadow-float">
       <div className="flex items-center justify-between gap-4 border-b border-line bg-forest px-5 py-4 text-paper">
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-paper/55">
+          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-paper">
             Student view / sample
           </p>
           <p className="mt-1 font-display text-2xl leading-none tracking-[-0.02em]">

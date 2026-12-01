@@ -89,12 +89,15 @@ function RegistrationTable({
                       {registration.status === "ATTENDED" ? "Attendance" : "QR check-in"}
                     </Link>
                   ) : null}
-                  {showCancel && registration.status === "CONFIRMED" ? (
+                  {showCancel &&
+                  (registration.status === "CONFIRMED" || registration.status === "WAITLISTED") ? (
                     <ActionForm
                       action={cancelRegistrationAction}
                       fields={{ eventId: registration.event.id }}
-                      submitLabel="Cancel"
-                      pendingLabel="Cancelling…"
+                      submitLabel={
+                        registration.status === "WAITLISTED" ? "Leave waitlist" : "Cancel"
+                      }
+                      pendingLabel="Updating…"
                       variant="ghost"
                       size="sm"
                       showMessage={false}
@@ -134,13 +137,19 @@ export default async function StudentRegistrationsPage() {
         }
       />
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <MetricCard label="Total" value={data.counts.total} detail="All registrations" />
         <MetricCard
           label="Confirmed"
           value={data.counts.confirmed}
           detail="Active places"
           tone="forest"
+        />
+        <MetricCard
+          label="Waitlist"
+          value={data.counts.waitlisted}
+          detail="Awaiting a place"
+          tone="signal"
         />
         <MetricCard label="Attended" value={data.counts.attended} detail="Marked by organizers" />
         <MetricCard label="Cancelled" value={data.counts.cancelled} detail="Released places" />
@@ -163,6 +172,23 @@ export default async function StudentRegistrationsPage() {
                   Browse events
                 </Link>
               }
+            />
+          </div>
+        )}
+      </SectionCard>
+
+      <SectionCard
+        title="Waitlist"
+        description="Full events you are waiting on. A confirmed place is offered automatically when one opens."
+        bodyClassName="p-0 sm:p-0"
+      >
+        {data.waitlisted.length ? (
+          <RegistrationTable rows={data.waitlisted} showCancel />
+        ) : (
+          <div className="p-5">
+            <EmptyState
+              title="No waitlist places"
+              description="Join a full event's waitlist from its event detail page."
             />
           </div>
         )}

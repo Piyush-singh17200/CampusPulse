@@ -10,9 +10,9 @@ import type { DashboardEvent } from "@/server/dashboards/queries";
 
 const accents = [
   "bg-forest text-paper",
-  "bg-signal text-ink",
+  "bg-signal text-[#16201b]",
   "bg-sage text-ink",
-  "bg-gold text-ink",
+  "bg-gold text-[#16201b]",
 ];
 
 function accentFor(event: DashboardEvent): string {

@@ -25,7 +25,7 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 
@@ -141,15 +141,58 @@ export function DashboardShell({
   tone = "forest",
 }: DashboardShellProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const [openAtPath, setOpenAtPath] = useState<string | null>(null);
   const open = openAtPath === pathname;
   const mobilePanelRef = useRef<HTMLDivElement>(null);
   const mobileTriggerRef = useRef<HTMLButtonElement>(null);
+  const lastRefreshRef = useRef(0);
 
   const closeMobileNav = () => {
     setOpenAtPath(null);
     requestAnimationFrame(() => mobileTriggerRef.current?.focus());
   };
+
+  // Authenticated dashboards keep their server-rendered data reasonably fresh
+  // without a websocket layer. The refresh is skipped while the tab is hidden,
+  // offline, a dialog is open, or the user is typing so it cannot interrupt an
+  // in-progress form or steal focus.
+  useEffect(() => {
+    lastRefreshRef.current = Date.now();
+
+    const refreshIfIdle = () => {
+      if (document.visibilityState !== "visible" || !navigator.onLine) {
+        return;
+      }
+
+      if (document.querySelector('[role="dialog"], [aria-modal="true"]')) {
+        return;
+      }
+
+      const activeElement = document.activeElement;
+      if (
+        activeElement instanceof HTMLElement &&
+        activeElement.closest("input, textarea, select, [contenteditable='true']")
+      ) {
+        return;
+      }
+
+      if (Date.now() - lastRefreshRef.current < 45_000) {
+        return;
+      }
+
+      lastRefreshRef.current = Date.now();
+      router.refresh();
+    };
+
+    const interval = window.setInterval(refreshIfIdle, 30_000);
+    document.addEventListener("visibilitychange", refreshIfIdle);
+
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", refreshIfIdle);
+    };
+  }, [router]);
 
   useEffect(() => {
     if (!open) {
@@ -180,19 +223,19 @@ export function DashboardShell({
     .find((item) => isActive(pathname, item));
   const activeTone = {
     forest: "bg-forest text-paper",
-    signal: "bg-signal text-ink",
-    ink: "bg-ink text-paper",
+    signal: "bg-signal text-[#16201b]",
+    ink: "surface-deep bg-ink text-paper",
   }[tone];
   const activeIconTone = {
     forest: "text-signal",
-    signal: "text-ink",
+    signal: "text-[#16201b]",
     ink: "text-signal",
   }[tone];
 
   const toneClass = {
     forest: "bg-forest text-paper",
-    signal: "bg-signal text-ink",
-    ink: "bg-ink text-paper",
+    signal: "bg-signal text-[#16201b]",
+    ink: "surface-deep bg-ink text-paper",
   }[tone];
 
   const sidebar = (
@@ -216,9 +259,12 @@ export function DashboardShell({
             <p className="text-[9px] font-bold uppercase tracking-[0.16em] opacity-65">Workspace</p>
             <p className="mt-1 truncate text-sm font-semibold">{collegeName}</p>
           </div>
-          <span className="mt-0.5 flex shrink-0 items-center gap-1 rounded-full border border-current/20 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-[0.08em] opacity-75">
+          <span
+            title="Dashboard data refreshes automatically while the tab is visible."
+            className="mt-0.5 flex shrink-0 items-center gap-1 rounded-full border border-current/20 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-[0.08em] opacity-75"
+          >
             <span className="size-1 rounded-full bg-signal" aria-hidden="true" />
-            Live
+            Auto
           </span>
         </div>
         <p className="mt-1 text-[9px] font-medium opacity-55">Role-scoped · {roleLabel}</p>

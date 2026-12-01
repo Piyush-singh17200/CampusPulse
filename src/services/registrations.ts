@@ -21,7 +21,8 @@ import { parseServiceInput, uuidSchema } from "@/services/validation";
 
 export const REGISTRATION_TRANSITIONS: Record<RegistrationStatus, readonly RegistrationStatus[]> = {
   CONFIRMED: ["CANCELLED", "ATTENDED", "NO_SHOW"],
-  CANCELLED: ["CONFIRMED"],
+  WAITLISTED: ["CONFIRMED", "CANCELLED"],
+  CANCELLED: ["CONFIRMED", "WAITLISTED"],
   ATTENDED: [],
   NO_SHOW: [],
 };
@@ -60,6 +61,104 @@ async function lockEvent(
   if (rows.length !== 1) {
     throw new TenantIsolationError();
   }
+}
+
+/**
+ * A released confirmed place is offered to the earliest waitlisted student.
+ * The event row lock held by the caller makes this deterministic when several
+ * cancellations happen together. Promotion is intentionally skipped once the
+ * event has started or registration has closed.
+ */
+async function promoteWaitlistedRegistration(
+  tx: Prisma.TransactionClient,
+  event: {
+    id: string;
+    collegeId: string;
+    title: string;
+    startsAt: Date;
+    registrationDeadline: Date | null;
+    capacity: number | null;
+  },
+  actorUserId: string,
+): Promise<string | null> {
+  const now = new Date();
+
+  if (event.capacity === null || event.startsAt <= now) {
+    return null;
+  }
+
+  if (event.registrationDeadline && now > event.registrationDeadline) {
+    return null;
+  }
+
+  const activeCount = await tx.eventRegistration.count({
+    where: {
+      eventId: event.id,
+      collegeId: event.collegeId,
+      status: { in: ["CONFIRMED", "ATTENDED"] },
+    },
+  });
+
+  if (activeCount >= event.capacity) {
+    return null;
+  }
+
+  const next = await tx.eventRegistration.findFirst({
+    where: {
+      eventId: event.id,
+      collegeId: event.collegeId,
+      status: "WAITLISTED",
+    },
+    select: {
+      id: true,
+      studentProfile: { select: { userId: true } },
+    },
+    orderBy: [{ registeredAt: "asc" }, { id: "asc" }],
+  });
+
+  if (!next) {
+    return null;
+  }
+
+  const promoted = await tx.eventRegistration.updateMany({
+    where: { id: next.id, status: "WAITLISTED" },
+    data: {
+      status: "CONFIRMED",
+      cancelledAt: null,
+      checkedInAt: null,
+    },
+  });
+
+  if (promoted.count !== 1) {
+    return null;
+  }
+
+  await createNotifications(tx, [
+    {
+      collegeId: event.collegeId,
+      userId: next.studentProfile.userId,
+      type: "REGISTRATION_UPDATE",
+      title: "A place opened up",
+      body: `You are now confirmed for "${event.title}" from the waitlist.`,
+      actionUrl: `/student/events/${event.id}`,
+    },
+  ]);
+
+  await writeAuditLog(tx, {
+    collegeId: event.collegeId,
+    actorUserId,
+    action: "REGISTRATION_STATUS_CHANGED",
+    entityType: "EventRegistration",
+    entityId: next.id,
+    metadata: {
+      eventId: event.id,
+      from: "WAITLISTED",
+      to: "CONFIRMED",
+      source: "WAITLIST_PROMOTION",
+    },
+  });
+
+  return next.id;
 }
 
 export async function registerForEvent(actor: AuthenticatedActor, input: unknown) {
@@ -143,6 +242,14 @@ export async function registerForEvent(actor: AuthenticatedActor, input: unknown
       });
 
       if (existing && existing.status !== "CANCELLED") {
+        if (existing.status === "WAITLISTED") {
+          throw new DomainError(
+            "ALREADY_WAITLISTED",
+            "You are already on the waitlist for this event.",
+            409,
+          );
+        }
+
         throw new DomainError(
           "ALREADY_REGISTERED",
           "You are already registered for this event.",
@@ -150,28 +257,29 @@ export async function registerForEvent(actor: AuthenticatedActor, input: unknown
         );
       }
 
-      if (existing) {
-        assertRegistrationTransition(existing.status, "CONFIRMED");
-      }
-
+      let activeCount = 0;
       if (event.capacity !== null) {
-        const activeCount = await tx.eventRegistration.count({
+        activeCount = await tx.eventRegistration.count({
           where: {
             eventId: event.id,
             collegeId: event.collegeId,
             status: { in: ["CONFIRMED", "ATTENDED"] },
           },
         });
+      }
 
-        if (activeCount >= event.capacity) {
-          throw new DomainError("EVENT_FULL", "This event has reached capacity.", 409);
-        }
+      const full = event.capacity !== null && activeCount >= event.capacity;
+      const nextStatus: RegistrationStatus = full ? "WAITLISTED" : "CONFIRMED";
+
+      if (existing) {
+        assertRegistrationTransition(existing.status, nextStatus);
       }
 
       // Server-side revalidation for schedule overlap. The result is recorded in
       // the audit log and returned to the caller as an advisory warning. The
       // current registration model has no organizer-approved override, so this
-      // does not block an otherwise valid registration.
+      // does not block an otherwise valid registration. Waitlisted students see
+      // the same warning and it is rechecked when a place is promoted.
       const scheduleConflicts = await getScheduleConflictsForRegistration(
         tx,
         studentProfile.id,
@@ -188,7 +296,7 @@ export async function registerForEvent(actor: AuthenticatedActor, input: unknown
         ? await tx.eventRegistration.update({
             where: { id: existing.id },
             data: {
-              status: "CONFIRMED",
+              status: nextStatus,
               registeredAt: now,
               cancelledAt: null,
               checkedInAt: null,
@@ -199,20 +307,29 @@ export async function registerForEvent(actor: AuthenticatedActor, input: unknown
               collegeId: event.collegeId,
               eventId: event.id,
               studentProfileId: studentProfile.id,
-              status: "CONFIRMED",
+              status: nextStatus,
               registeredAt: now,
             },
           });
 
       await createNotifications(tx, [
-        {
-          collegeId: event.collegeId,
-          userId: actor.id,
-          type: "REGISTRATION_UPDATE",
-          title: "Registration confirmed",
-          body: `You are registered for "${event.title}".`,
-          actionUrl: `/student/events/${event.id}`,
-        },
+        full
+          ? {
+              collegeId: event.collegeId,
+              userId: actor.id,
+              type: "REGISTRATION_UPDATE",
+              title: "You joined the waitlist",
+              body: `"${event.title}" is full. You are on the waitlist and will be notified if a place opens.`,
+              actionUrl: `/student/events/${event.id}`,
+            }
+          : {
+              collegeId: event.collegeId,
+              userId: actor.id,
+              type: "REGISTRATION_UPDATE",
+              title: "Registration confirmed",
+              body: `You are registered for "${event.title}".`,
+              actionUrl: `/student/events/${event.id}`,
+            },
       ]);
 
       await writeAuditLog(tx, {
@@ -224,7 +341,8 @@ export async function registerForEvent(actor: AuthenticatedActor, input: unknown
         metadata: {
           eventId: event.id,
           from: existing?.status ?? null,
-          to: "CONFIRMED",
+          to: nextStatus,
+          waitlisted: full,
           scheduleConflictCount: scheduleConflicts.length,
           scheduleConflicts: scheduleConflicts.map((conflict) => ({
             eventId: conflict.eventId,
@@ -237,7 +355,7 @@ export async function registerForEvent(actor: AuthenticatedActor, input: unknown
         },
       });
 
-      return Object.assign(registration, { scheduleConflicts });
+      return Object.assign(registration, { scheduleConflicts, waitlisted: full });
     });
   } catch (error) {
     if (isPrismaUniqueConstraintError(error)) {
@@ -272,6 +390,8 @@ export async function cancelRegistration(actor: AuthenticatedActor, input: unkno
       throw new ActorNotAuthorizedError("Only students with a profile can cancel a registration.");
     }
 
+    await lockEvent(tx, data.eventId, studentProfile.collegeId);
+
     const registration = await tx.eventRegistration.findUnique({
       where: {
         eventId_studentProfileId: {
@@ -283,7 +403,15 @@ export async function cancelRegistration(actor: AuthenticatedActor, input: unkno
         id: true,
         status: true,
         collegeId: true,
-        event: { select: { id: true, title: true } },
+        event: {
+          select: {
+            id: true,
+            title: true,
+            startsAt: true,
+            registrationDeadline: true,
+            capacity: true,
+          },
+        },
       },
     });
 
@@ -313,8 +441,14 @@ export async function cancelRegistration(actor: AuthenticatedActor, input: unkno
         collegeId: registration.collegeId,
         userId: actor.id,
         type: "REGISTRATION_UPDATE",
-        title: "Registration cancelled",
-        body: `Your registration for "${registration.event.title}" was cancelled.`,
+        title:
+          registration.status === "WAITLISTED"
+            ? "Waitlist place released"
+            : "Registration cancelled",
+        body:
+          registration.status === "WAITLISTED"
+            ? `You left the waitlist for "${registration.event.title}".`
+            : `Your registration for "${registration.event.title}" was cancelled.`,
         actionUrl: `/student/events/${registration.event.id}`,
       },
     ]);
@@ -331,6 +465,21 @@ export async function cancelRegistration(actor: AuthenticatedActor, input: unkno
         to: "CANCELLED",
       },
     });
+
+    if (registration.status === "CONFIRMED") {
+      await promoteWaitlistedRegistration(
+        tx,
+        {
+          id: registration.event.id,
+          collegeId: registration.collegeId,
+          title: registration.event.title,
+          startsAt: registration.event.startsAt,
+          registrationDeadline: registration.event.registrationDeadline,
+          capacity: registration.event.capacity,
+        },
+        actor.id,
+      );
+    }
 
     return tx.eventRegistration.findUniqueOrThrow({ where: { id: registration.id } });
   });

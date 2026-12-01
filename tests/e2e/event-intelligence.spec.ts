@@ -23,7 +23,7 @@ async function login(page: Page, email: string): Promise<void> {
   await page.locator('input[name="password"]').fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.waitForURL("**/account");
-  await expect(page.getByRole("heading", { name: /hello/i })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /account & settings/i })).toBeVisible();
 }
 
 async function newLoggedInPage(browser: Browser, email: string) {

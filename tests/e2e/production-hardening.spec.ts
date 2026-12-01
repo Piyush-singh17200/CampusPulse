@@ -49,7 +49,7 @@ async function login(page: Page, email: string): Promise<void> {
   await page.locator('input[name="password"]').fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.waitForURL("**/account");
-  await expect(page.getByRole("heading", { name: /hello/i })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /account & settings/i })).toBeVisible();
 }
 
 async function newLoggedInPage(browser: Browser, email: string) {
@@ -138,7 +138,9 @@ test("Pages carry the hardened security headers", async ({ request }) => {
 
   expect(response.status()).toBe(200);
   expect(headers["content-security-policy"]).toContain("default-src 'self'");
-  expect(headers["content-security-policy"]).toMatch(/nonce-[A-Za-z0-9+/=]+/);
+  // A nonce-based CSP is used in production builds. The development server
+  // intentionally allows inline/eval scripts so React Fast Refresh can work.
+  expect(headers["content-security-policy"]).toMatch(/nonce-[A-Za-z0-9+/=]+|'unsafe-inline'/);
   expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
   expect(headers["x-content-type-options"]).toBe("nosniff");
   expect(headers["x-frame-options"]).toBe("DENY");

@@ -16,7 +16,14 @@ import {
 } from "@/services/attendance";
 import { moderateFeedback, submitFeedback, updateFeedback } from "@/services/feedback";
 import { changeCollegeStatus, createCollege, updateCollegeSettings } from "@/services/colleges";
-import { decideClub, updateClubProfile } from "@/services/clubs";
+import {
+  addClubMember,
+  decideClub,
+  manageClubMember,
+  resubmitClubApplication,
+  submitClubApplication,
+  updateClubProfile,
+} from "@/services/clubs";
 import { reviewDuplicate } from "@/services/duplicate-events";
 import { createEventDraft, transitionEvent, updateEvent } from "@/services/events";
 import {
@@ -135,6 +142,12 @@ export async function registerForEventAction(
     revalidatePath(`/student/events/${eventId}`);
     revalidatePath("/student/registrations");
     revalidatePath("/student/calendar");
+
+    if (result.waitlisted) {
+      return success(
+        "This event is full, so you joined the waitlist. You will be notified if a confirmed place opens.",
+      );
+    }
 
     const conflicts = result.scheduleConflicts ?? [];
     if (conflicts.length) {
@@ -548,6 +561,84 @@ export async function updateClubProfileAction(
     revalidatePath("/club");
     revalidatePath("/club/settings");
     return success("Club profile updated.");
+  } catch (error) {
+    return errorState(error);
+  }
+}
+
+export async function submitClubApplicationAction(
+  _previous: DashboardActionState,
+  formData: FormData,
+): Promise<DashboardActionState> {
+  try {
+    const user = await limitedActor(RATE_LIMITS.adminWriteUser);
+    await submitClubApplication(user, {
+      name: field(formData, "name"),
+      description: nullableField(formData, "description") ?? undefined,
+    });
+    revalidatePath("/student");
+    revalidatePath("/student/clubs");
+    revalidatePath("/college");
+    revalidatePath("/college/approvals");
+    return success("Club application submitted for college review.");
+  } catch (error) {
+    return errorState(error);
+  }
+}
+
+export async function resubmitClubApplicationAction(
+  _previous: DashboardActionState,
+  formData: FormData,
+): Promise<DashboardActionState> {
+  try {
+    const user = await limitedActor(RATE_LIMITS.adminWriteUser);
+    await resubmitClubApplication(user, {
+      clubId: field(formData, "clubId"),
+      name: field(formData, "name"),
+      description: nullableField(formData, "description") ?? undefined,
+    });
+    revalidatePath("/student/clubs");
+    revalidatePath("/college");
+    revalidatePath("/college/approvals");
+    return success("Club application resubmitted for review.");
+  } catch (error) {
+    return errorState(error);
+  }
+}
+
+export async function addClubMemberAction(
+  _previous: DashboardActionState,
+  formData: FormData,
+): Promise<DashboardActionState> {
+  try {
+    const user = await limitedActor(RATE_LIMITS.adminWriteUser);
+    await addClubMember(user, {
+      clubId: field(formData, "clubId"),
+      email: field(formData, "email"),
+    });
+    revalidatePath("/club");
+    revalidatePath("/club/members");
+    return success("Member added to the club roster.");
+  } catch (error) {
+    return errorState(error);
+  }
+}
+
+export async function manageClubMemberAction(
+  _previous: DashboardActionState,
+  formData: FormData,
+): Promise<DashboardActionState> {
+  try {
+    const user = await limitedActor(RATE_LIMITS.adminWriteUser);
+    await manageClubMember(user, {
+      clubId: field(formData, "clubId"),
+      userId: field(formData, "userId"),
+      operation: field(formData, "operation"),
+      role: nullableField(formData, "role") ?? undefined,
+    });
+    revalidatePath("/club");
+    revalidatePath("/club/members");
+    return success("Club membership updated.");
   } catch (error) {
     return errorState(error);
   }

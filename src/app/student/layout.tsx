@@ -13,6 +13,7 @@ export const metadata: Metadata = {
 const navItems: DashboardNavItem[] = [
   { href: "/student", label: "Overview", icon: "overview", exact: true, group: "Campus" },
   { href: "/student/discover", label: "Discover events", icon: "discover", group: "Campus" },
+  { href: "/student/clubs", label: "Clubs", icon: "clubs", group: "Campus" },
   { href: "/student/registrations", label: "My events", icon: "ticket", group: "Campus" },
   { href: "/student/saved", label: "Saved", icon: "saved", group: "Campus" },
   { href: "/student/calendar", label: "Calendar", icon: "calendar", group: "Campus" },

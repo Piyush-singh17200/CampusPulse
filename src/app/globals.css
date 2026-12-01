@@ -53,12 +53,12 @@ html.dark {
   --paper-dim: #1f2c25;
   --ink: #f2eee6;
   --ink-soft: #dcd6cb;
-  --muted: #8d9891;
+  --muted: #a3aea7;
   --line: #2b3931;
   --line-strong: #3b4e43;
-  --signal: #e4572e;
+  --signal: #f07450;
   --signal-dark: #f07450;
-  --forest: #38846c;
+  --forest: #67b99d;
   --forest-soft: #1e382d;
   --sage: #283a30;
   --gold: #c49a52;
@@ -74,18 +74,82 @@ html.dark {
     --paper-dim: #1f2c25;
     --ink: #f2eee6;
     --ink-soft: #dcd6cb;
-    --muted: #8d9891;
+    --muted: #a3aea7;
     --line: #2b3931;
     --line-strong: #3b4e43;
-    --signal: #e4572e;
+    --signal: #f07450;
     --signal-dark: #f07450;
-    --forest: #38846c;
+    --forest: #67b99d;
     --forest-soft: #1e382d;
     --sage: #283a30;
     --gold: #c49a52;
     --danger: #d9382b;
     --success: #2ea675;
   }
+}
+
+/* Dedicated surfaces keep "deep" and signal-filled sections readable when the
+   rest of the page is in dark mode. Without local tokens, bg-ink and
+   bg-signal invert underneath light text and drop below WCAG AA. */
+.surface-deep {
+  --ink: #16201b;
+  --ink-soft: #26332c;
+  --paper: #f2eee6;
+  --paper-dim: #e5e0d5;
+  --muted: #a3aea7;
+  --line: #2b3931;
+  --line-strong: #3b4e43;
+  --signal: #f07450;
+  --signal-dark: #f07450;
+  --forest: #67b99d;
+  --forest-soft: #1e382d;
+  --sage: #283a30;
+  --gold: #d3ad68;
+  --danger: #ff8a7a;
+  --success: #2ea675;
+  background-color: #16201b;
+  color: #f2eee6;
+}
+
+.surface-signal {
+  --ink: #16201b;
+  --ink-soft: #26332c;
+  --paper: #f2eee6;
+  --paper-dim: #e5e0d5;
+  --muted: #4a2c20;
+  --line: #a83b1d;
+  --line-strong: #8f2f14;
+  --forest: #235a48;
+  --forest-soft: #dbe6dd;
+  --sage: #dce4d8;
+  --gold: #c49a52;
+  --danger: #7f160e;
+  --success: #145337;
+  background-color: var(--signal);
+  color: #16201b;
+}
+
+/* Light preview cards can sit inside a deep section. Reset the full token set
+   so their own paper, muted, and forest colors stay readable. */
+.surface-light {
+  --canvas: #f3f0e7;
+  --paper: #fbfaf6;
+  --paper-dim: #ece8de;
+  --ink: #16201b;
+  --ink-soft: #26332c;
+  --muted: #5f6a63;
+  --line: #d8d3c6;
+  --line-strong: #b9b3a4;
+  --signal: #e4572e;
+  --signal-dark: #a83b1d;
+  --forest: #235a48;
+  --forest-soft: #dbe6dd;
+  --sage: #dce4d8;
+  --gold: #c49a52;
+  --danger: #b42318;
+  --success: #1f6b4a;
+  background-color: #fbfaf6;
+  color: #16201b;
 }
 
 html {

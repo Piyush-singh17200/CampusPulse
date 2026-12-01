@@ -44,7 +44,7 @@ const auditItems = [
 
 function CollegePreview() {
   return (
-    <div className="overflow-hidden rounded-xl border border-paper/15 bg-paper text-ink shadow-float">
+    <div className="surface-light overflow-hidden rounded-xl border border-paper/15 bg-paper text-ink shadow-float">
       <div className="flex items-center justify-between gap-3 border-b border-line bg-canvas/60 px-5 py-4">
         <div>
           <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-muted">
@@ -110,7 +110,7 @@ function CollegePreview() {
               >
                 <p className="text-[11px] font-semibold text-ink">{item.action}</p>
                 <p className="mt-0.5 truncate text-[10px] text-muted">{item.detail}</p>
-                <p className="mt-0.5 text-[9px] text-muted/80">{item.actor}</p>
+                <p className="mt-0.5 text-[9px] text-muted">{item.actor}</p>
               </div>
             ))}
           </div>
@@ -128,7 +128,7 @@ export function CollegeSection() {
   return (
     <section
       id="colleges"
-      className="relative overflow-hidden bg-ink py-16 text-paper sm:py-20 lg:py-28"
+      className="surface-deep relative overflow-hidden bg-ink py-16 text-paper sm:py-20 lg:py-28"
     >
       <div className="section-grid-dark pointer-events-none absolute inset-0 opacity-60" />
       <Container className="relative grid gap-12 lg:grid-cols-[0.82fr_1.18fr] lg:items-center lg:gap-20">
@@ -161,7 +161,7 @@ export function CollegeSection() {
                   />
                   <div>
                     <h3 className="text-sm font-semibold text-paper">{feature.title}</h3>
-                    <p className="mt-1.5 text-sm leading-6 text-paper/55">{feature.description}</p>
+                    <p className="mt-1.5 text-sm leading-6 text-paper/75">{feature.description}</p>
                   </div>
                 </div>
               );
@@ -171,7 +171,7 @@ export function CollegeSection() {
 
         <div>
           <CollegePreview />
-          <p className="mt-4 text-right text-[10px] font-medium text-paper/40">
+          <p className="mt-4 text-right text-[10px] font-medium text-paper/70">
             Fictional college and moderation data for interface preview only.
           </p>
         </div>

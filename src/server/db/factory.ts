@@ -42,6 +42,11 @@ export function createDatabaseClient(config: DatabaseConfig) {
     connectionTimeoutMillis: config.connectionTimeoutMs,
     idleTimeoutMillis: config.idleTimeoutMs,
     application_name: config.applicationName,
+    // Prisma's pg adapter normalizes timestamptz values by replacing the
+    // numeric offset with +00:00. Force every session to UTC so that
+    // replacement preserves the actual instant even when the database server's
+    // default timezone is not UTC (for example, Asia/Calcutta).
+    options: "-c timezone=UTC",
     keepAlive: true,
     keepAliveInitialDelayMillis: 10_000,
     ...(config.ssl ? { ssl: { rejectUnauthorized: true } } : {}),

@@ -35,9 +35,9 @@ const lifecycle = [
 function ClubPreview() {
   return (
     <div className="overflow-hidden rounded-xl border border-line bg-paper shadow-float">
-      <div className="flex items-center justify-between gap-3 border-b border-line bg-ink px-5 py-4 text-paper">
+      <div className="surface-deep flex items-center justify-between gap-3 border-b border-line bg-ink px-5 py-4 text-paper">
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-paper/55">
+          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-paper/75">
             Club view / sample
           </p>
           <p className="mt-1 font-display text-2xl leading-none tracking-[-0.02em]">
@@ -117,7 +117,7 @@ function ClubPreview() {
             <Check aria-hidden="true" className="size-3.5 text-signal" />
             <span className="text-[10px] font-semibold">Registration is open</span>
           </div>
-          <span className="text-[9px] font-medium text-paper/60">Closes 15 Nov</span>
+          <span className="text-[9px] font-medium text-paper">Closes 15 Nov</span>
         </div>
       </div>
     </div>

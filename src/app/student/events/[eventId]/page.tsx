@@ -47,14 +47,20 @@ export default async function StudentEventPage({
     (event.registrationOpensAt ? event.registrationOpensAt > now : false);
   const full = event.capacity !== null && activeCount >= event.capacity;
   const registered = registration?.status === "CONFIRMED";
-  const canRegister = !registered && !registrationClosed && !full && event.status === "PUBLISHED";
+  const waitlisted = registration?.status === "WAITLISTED";
+  const canRegister =
+    !registered && !waitlisted && !registrationClosed && event.status === "PUBLISHED";
   const registerLabel = registered
     ? "Registered"
-    : !canRegister
-      ? "Registration unavailable"
-      : registration?.status === "CANCELLED"
-        ? "Register again"
-        : "Register for this event";
+    : waitlisted
+      ? "On waitlist"
+      : !canRegister
+        ? "Registration unavailable"
+        : full
+          ? "Join waitlist"
+          : registration?.status === "CANCELLED"
+            ? "Register again"
+            : "Register for this event";
 
   return (
     <div className="space-y-6">
@@ -80,6 +86,7 @@ export default async function StudentEventPage({
           <StatusBadge status={event.status} />
           {saved ? <Badge variant="signal">Saved</Badge> : null}
           {registered ? <Badge variant="forest">Registered</Badge> : null}
+          {waitlisted ? <Badge variant="signal">On waitlist</Badge> : null}
           {event.categories.map(({ category }) => (
             <Badge key={category.id} variant="sage">
               {category.name}
@@ -229,6 +236,16 @@ export default async function StudentEventPage({
                     {registration ? formatDateTime(registration.registeredAt, timezone) : ""}.
                   </p>
                 </div>
+                {conflicts.length ? (
+                  <div
+                    role="status"
+                    className="rounded-lg border border-signal/30 bg-signal/10 px-4 py-3 text-xs leading-5 text-ink"
+                  >
+                    Your registration is confirmed. Schedule warning: this overlaps with{" "}
+                    <span className="font-semibold">“{conflicts[0].title}”</span>. Your place is
+                    still reserved.
+                  </div>
+                ) : null}
                 <Link
                   href={`/student/registrations/${registration?.id}/attendance`}
                   className={buttonStyles({ variant: "signal", size: "md" })}
@@ -240,6 +257,24 @@ export default async function StudentEventPage({
                   fields={{ eventId: event.id }}
                   submitLabel="Cancel registration"
                   pendingLabel="Cancelling…"
+                  variant="outline"
+                />
+              </div>
+            ) : waitlisted ? (
+              <div className="space-y-4">
+                <div className="rounded-lg border border-signal/25 bg-signal/5 p-4">
+                  <StatusBadge status="WAITLISTED" />
+                  <p className="mt-3 text-sm font-semibold text-ink">You are on the waitlist.</p>
+                  <p className="mt-1 text-xs leading-5 text-muted">
+                    The event is full. If a confirmed place opens, you will be moved off the
+                    waitlist automatically and notified.
+                  </p>
+                </div>
+                <ActionForm
+                  action={cancelRegistrationAction}
+                  fields={{ eventId: event.id }}
+                  submitLabel="Leave waitlist"
+                  pendingLabel="Leaving…"
                   variant="outline"
                 />
               </div>
@@ -277,12 +312,13 @@ export default async function StudentEventPage({
                   {registrationClosed
                     ? "Registration is closed for this event."
                     : full
-                      ? "This event has reached capacity."
+                      ? "This event has reached capacity. Join the waitlist and you will be notified if a confirmed place opens."
                       : "Reserve your place. You can cancel later from My events."}
                 </p>
               </div>
             )}
             {registered ||
+            waitlisted ||
             registration?.status === "ATTENDED" ||
             registration?.status === "NO_SHOW" ? null : (
               <div className="mt-4">

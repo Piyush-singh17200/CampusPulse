@@ -81,7 +81,7 @@ export function PlatformSection() {
                 className={cn(
                   "group relative min-h-[18rem] border-b border-line p-6 last:border-b-0 sm:p-8",
                   "sm:[&:nth-child(odd)]:border-r sm:[&:nth-child(3)]:border-b-0 sm:[&:nth-child(4)]:border-b-0",
-                  capability.dark ? "bg-ink text-paper" : "bg-paper text-ink",
+                  capability.dark ? "surface-deep bg-ink text-paper" : "bg-paper text-ink",
                 )}
               >
                 <div className="flex items-start justify-between gap-4">
@@ -116,7 +116,7 @@ export function PlatformSection() {
                 <p
                   className={cn(
                     "mt-4 max-w-md text-sm leading-6",
-                    capability.dark ? "text-paper/65" : "text-muted",
+                    capability.dark ? "text-paper/75" : "text-muted",
                   )}
                 >
                   {capability.description}
@@ -124,7 +124,7 @@ export function PlatformSection() {
                 <p
                   className={cn(
                     "mt-6 border-t pt-4 text-[10px] font-bold uppercase tracking-[0.12em]",
-                    capability.dark ? "border-paper/15 text-paper/55" : "border-line text-muted",
+                    capability.dark ? "border-paper/15 text-paper/75" : "border-line text-muted",
                   )}
                 >
                   {capability.note}

@@ -6,9 +6,9 @@ import type { PreviewEvent } from "@/features/landing/data/preview-events";
 import { cn } from "@/lib/cn";
 
 const accentClasses: Record<PreviewEvent["accent"], string> = {
-  signal: "bg-signal text-ink",
+  signal: "bg-signal text-[#16201b]",
   forest: "bg-forest text-paper",
-  gold: "bg-gold text-ink",
+  gold: "bg-gold text-[#16201b]",
   sage: "bg-sage text-ink",
 };
 

@@ -16,6 +16,7 @@ const navItems: DashboardNavItem[] = [
   { href: "/club/events/create", label: "Create event", icon: "create", group: "Operations" },
   { href: "/club/registrations", label: "Registrations", icon: "ticket", group: "Operations" },
   { href: "/club/attendance", label: "Attendance", icon: "attendance", group: "Operations" },
+  { href: "/club/members", label: "Members", icon: "users", group: "Operations" },
   { href: "/club/feedback", label: "Feedback", icon: "feedback", group: "Insights & admin" },
   { href: "/club/analytics", label: "Analytics", icon: "analytics", group: "Insights & admin" },
   { href: "/club/settings", label: "Club settings", icon: "settings", group: "Insights & admin" },

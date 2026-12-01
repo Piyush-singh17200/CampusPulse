@@ -8,7 +8,7 @@ type ButtonSize = "sm" | "md" | "lg" | "icon";
 const variantClasses: Record<ButtonVariant, string> = {
   primary: "bg-ink text-paper hover:bg-ink-soft active:bg-ink disabled:hover:bg-ink",
   signal:
-    "bg-signal text-ink hover:bg-[#ef6a45] active:bg-signal-dark active:text-paper disabled:hover:bg-signal",
+    "bg-signal text-[#16201b] hover:bg-[#ef6a45] active:bg-[#a83b1d] active:text-[#f2eee6] disabled:hover:bg-signal",
   outline:
     "border border-line-strong bg-transparent text-ink hover:border-ink hover:bg-paper-dim/60",
   ghost: "bg-transparent text-ink-soft hover:bg-paper-dim/70 hover:text-ink",
