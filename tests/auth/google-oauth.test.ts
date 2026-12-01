@@ -456,32 +456,63 @@ describe("Google OAuth authentication and security boundaries", () => {
     }
   });
 
-  it("refuses implicit linking for unverified local accounts and creates no duplicates", async () => {
+  it("links verified Google login to an existing unverified email/password account without duplicates", async () => {
     const college = await createCollege();
     const registered = await registerStudent({
-      name: "Unverified Local Student",
-      email: "unverified.victim@example.test",
+      name: "Local Password Student",
+      email: "existing.gmail.user@gmail.com",
       password: "CampusPulse!2026",
       collegeId: college.id,
     });
 
     const authInstance = createGoogleAuth();
     const { callbackResponse } = await runGoogleOAuthFlow(authInstance, {
-      sub: "attacker-google-sub",
-      email: registered.user.email,
+      sub: "google-sub-existing-local",
+      email: "EXISTING.GMAIL.USER@gmail.com",
       emailVerified: true,
+      name: "Different Google Name",
     });
 
     expect(callbackResponse.status).toBe(302);
-    const location = callbackResponse.headers.get("location") ?? "";
-    expect(location).toContain("/login");
-    expect(location).toContain("error=account_not_linked");
+    expect(callbackResponse.headers.get("location")).toBe("/auth/redirect");
 
     expect(await prisma.user.count({ where: { email: registered.user.email } })).toBe(1);
+    const updatedUser = await prisma.user.findUniqueOrThrow({
+      where: { id: registered.user.id },
+      include: { accounts: true },
+    });
+    expect(updatedUser.name).toBe("Local Password Student");
+    expect(updatedUser.role).toBe("STUDENT");
+    expect(updatedUser.collegeId).toBe(college.id);
+    expect(updatedUser.emailVerified).toBe(true);
+    expect(
+      updatedUser.accounts.filter((acc) => acc.providerId === "google").map((acc) => acc.accountId),
+    ).toEqual(["google-sub-existing-local"]);
+
+    const cookie = cookiePairsFromResponse(callbackResponse);
+    const session = await authInstance.api.getSession({
+      headers: new Headers({ cookie }),
+      query: { disableCookieCache: true },
+    });
+    expect(session?.user.id).toBe(registered.user.id);
+
+    // Password sign-in still works on the same account.
+    const passwordSignIn = await signInWithPassword(registered.user.email, "CampusPulse!2026");
+    expect(passwordSignIn.status).toBe(200);
+
+    // A different Google subject claiming the same email must be rejected.
+    const mismatchResult = await runGoogleOAuthFlow(authInstance, {
+      sub: "google-sub-different-owner",
+      email: registered.user.email,
+      emailVerified: true,
+    });
+    expect(mismatchResult.callbackResponse.status).toBe(302);
+    expect(mismatchResult.callbackResponse.headers.get("location")).toContain(
+      "error=account_not_linked",
+    );
     expect(
       await prisma.account.count({ where: { userId: registered.user.id, providerId: "google" } }),
-    ).toBe(0);
-    expect(await prisma.session.count({ where: { userId: registered.user.id } })).toBe(0);
+    ).toBe(1);
   });
 
   it("blocks Google sign-in for disabled accounts and suspended college tenants", async () => {

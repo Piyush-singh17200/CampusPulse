@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 const OAUTH_ERROR_MESSAGES: Record<string, string> = {
   access_denied: "Google sign-in was cancelled. You can try again or sign in with your password.",
   account_not_linked:
-    "An account with this email already exists, but its email is not yet verified for automatic Google sign-in. Sign in with your email and password instead.",
+    "We could not link this Google account to your existing CampusPulse profile. Sign in with your email and password or contact your administrator.",
   email_not_verified: "Your Google account must have a verified email address to sign in.",
   email_not_found: "Google did not return an email address for this account.",
   account_disabled: "This CampusPulse account is disabled. Contact your administrator for help.",

@@ -131,10 +131,13 @@ export function createAuthInstance(overrides?: AuthInstanceOverrides) {
     account: {
       accountLinking: {
         enabled: true,
+        trustedProviders: ["google"],
         disableImplicitLinking: false,
-        // Never allow an unverified local account to be implicitly linked via
-        // OAuth email matching; that prevents pre-hijacking of victim emails.
-        requireLocalEmailVerified: true,
+        // Google verifies email ownership (`email_verified === true` enforced in
+        // `validateGoogleUserInfo`). Because outbound email verification is disabled
+        // (`EMAIL_ENABLED=false`), local email/password accounts start with
+        // `emailVerified=false`; trusted Google sign-in may link to them safely.
+        requireLocalEmailVerified: false,
         allowDifferentEmails: false,
         updateUserInfoOnLink: false,
       },

@@ -271,6 +271,10 @@ export async function validateGoogleUserInfo(
       college: {
         select: { status: true, deletedAt: true },
       },
+      accounts: {
+        where: { providerId: "google" },
+        select: { accountId: true },
+      },
     },
   });
 
@@ -286,6 +290,23 @@ export async function validateGoogleUserInfo(
       error: "college_inactive",
       errorDescription: "Your college account is currently suspended or archived.",
     };
+  }
+
+  if (data.source.action === "link-account" && existing.accounts.length > 0) {
+    const profile = data.source.oauth.profile;
+    const incomingSub =
+      typeof profile?.sub === "string"
+        ? profile.sub.trim()
+        : typeof profile?.id === "string"
+          ? profile.id.trim()
+          : "";
+
+    if (!incomingSub || existing.accounts.some((acc) => acc.accountId !== incomingSub)) {
+      return {
+        error: "account_not_linked",
+        errorDescription: "This account is already linked to a different Google profile.",
+      };
+    }
   }
 }
 

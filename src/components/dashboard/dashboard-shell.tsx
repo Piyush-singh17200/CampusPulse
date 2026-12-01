@@ -153,20 +153,20 @@ export function DashboardShell({
     requestAnimationFrame(() => mobileTriggerRef.current?.focus());
   };
 
-  // Authenticated dashboards keep their server-rendered data reasonably fresh
-  // without a websocket layer. The refresh is skipped while the tab is hidden,
-  // offline, a dialog is open, or the user is typing so it cannot interrupt an
-  // in-progress form or steal focus.
+  // Authenticated dashboards keep their server-rendered data fresh across
+  // portals without a websocket layer. Polling runs every 20s when idle, and
+  // tab focus/visibility or network recovery triggers an immediate refresh
+  // (debounced to 2s) while skipping when a dialog is open or the user is typing.
   useEffect(() => {
     lastRefreshRef.current = Date.now();
 
-    const refreshIfIdle = () => {
+    const canRefreshNow = () => {
       if (document.visibilityState !== "visible" || !navigator.onLine) {
-        return;
+        return false;
       }
 
       if (document.querySelector('[role="dialog"], [aria-modal="true"]')) {
-        return;
+        return false;
       }
 
       const activeElement = document.activeElement;
@@ -174,10 +174,18 @@ export function DashboardShell({
         activeElement instanceof HTMLElement &&
         activeElement.closest("input, textarea, select, [contenteditable='true']")
       ) {
+        return false;
+      }
+
+      return true;
+    };
+
+    const triggerRefresh = (minElapsedMs: number) => {
+      if (!canRefreshNow()) {
         return;
       }
 
-      if (Date.now() - lastRefreshRef.current < 45_000) {
+      if (Date.now() - lastRefreshRef.current < minElapsedMs) {
         return;
       }
 
@@ -185,12 +193,26 @@ export function DashboardShell({
       router.refresh();
     };
 
-    const interval = window.setInterval(refreshIfIdle, 30_000);
-    document.addEventListener("visibilitychange", refreshIfIdle);
+    const onPoll = () => triggerRefresh(20_000);
+    const onResume = () => triggerRefresh(2_000);
+
+    const interval = window.setInterval(onPoll, 20_000);
+    document.addEventListener("visibilitychange", onResume);
+    window.addEventListener("focus", onResume);
+    window.addEventListener("online", onResume);
+
+    let channel: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== "undefined") {
+      channel = new BroadcastChannel("campuspulse-portal-sync");
+      channel.onmessage = () => triggerRefresh(1_500);
+    }
 
     return () => {
       window.clearInterval(interval);
-      document.removeEventListener("visibilitychange", refreshIfIdle);
+      document.removeEventListener("visibilitychange", onResume);
+      window.removeEventListener("focus", onResume);
+      window.removeEventListener("online", onResume);
+      channel?.close();
     };
   }, [router]);
 
