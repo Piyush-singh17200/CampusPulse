@@ -238,15 +238,54 @@ export async function updateStudentProfileAction(
   }
 }
 
+function parseLocalDateTimeWithOffset(value: string, tzOffsetMinutes: number | null): string {
+  if (
+    tzOffsetMinutes === null ||
+    !Number.isInteger(tzOffsetMinutes) ||
+    Math.abs(tzOffsetMinutes) > 840
+  ) {
+    return value;
+  }
+
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(value.trim());
+  if (!match) {
+    return value;
+  }
+
+  const [, year, month, day, hour, minute, second] = match;
+  const utcMs =
+    Date.UTC(
+      Number(year),
+      Number(month) - 1,
+      Number(day),
+      Number(hour),
+      Number(minute),
+      Number(second ?? "0"),
+    ) +
+    tzOffsetMinutes * 60_000;
+
+  return new Date(utcMs).toISOString();
+}
+
 function eventInput(formData: FormData) {
+  const tzOffsetMinutes = numberOrNull(formData, "tzOffsetMinutes");
+  const startsAtRaw = field(formData, "startsAt");
+  const endsAtRaw = field(formData, "endsAt");
+  const regOpensRaw = nullableField(formData, "registrationOpensAt");
+  const regDeadlineRaw = nullableField(formData, "registrationDeadline");
+
   return {
     title: field(formData, "title"),
     summary: nullableField(formData, "summary"),
     description: nullableField(formData, "description"),
-    startsAt: field(formData, "startsAt"),
-    endsAt: field(formData, "endsAt"),
-    registrationOpensAt: nullableField(formData, "registrationOpensAt"),
-    registrationDeadline: nullableField(formData, "registrationDeadline"),
+    startsAt: parseLocalDateTimeWithOffset(startsAtRaw, tzOffsetMinutes),
+    endsAt: parseLocalDateTimeWithOffset(endsAtRaw, tzOffsetMinutes),
+    registrationOpensAt: regOpensRaw
+      ? parseLocalDateTimeWithOffset(regOpensRaw, tzOffsetMinutes)
+      : null,
+    registrationDeadline: regDeadlineRaw
+      ? parseLocalDateTimeWithOffset(regDeadlineRaw, tzOffsetMinutes)
+      : null,
     venueName: field(formData, "venueName"),
     venueAddress: nullableField(formData, "venueAddress"),
     isOnline: boolField(formData, "isOnline"),

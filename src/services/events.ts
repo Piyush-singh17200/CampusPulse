@@ -27,6 +27,7 @@ import {
 } from "@/services/authorization";
 import {
   getActiveClubManagerIds,
+  getActiveCollegeAdminIds,
   getAttendedRegistrationUserIds,
   getConfirmedRegistrationUserIds,
 } from "@/services/notification-recipients";
@@ -52,7 +53,7 @@ export const EVENT_TRANSITIONS: Record<EventStatus, readonly EventStatus[]> = {
   DRAFT: ["PENDING_APPROVAL"],
   PENDING_APPROVAL: ["PUBLISHED", "REJECTED", "CANCELLED"],
   PUBLISHED: ["CANCELLED", "COMPLETED"],
-  REJECTED: ["DRAFT"],
+  REJECTED: ["DRAFT", "PENDING_APPROVAL"],
   CANCELLED: [],
   COMPLETED: [],
 };
@@ -196,7 +197,7 @@ function assertCanTransition(
   const clubAdminTransitions: Partial<Record<EventStatus, readonly EventStatus[]>> = {
     DRAFT: ["PENDING_APPROVAL"],
     PENDING_APPROVAL: ["CANCELLED"],
-    REJECTED: ["DRAFT"],
+    REJECTED: ["DRAFT", "PENDING_APPROVAL"],
     PUBLISHED: ["CANCELLED", "COMPLETED"],
   };
 
@@ -566,6 +567,21 @@ export async function transitionEvent(actor: AuthenticatedActor, input: unknown)
       });
       cancelledRegistrationCount = cancelled.count;
       await revokeAttendanceCredentialsForEvent(tx, event.id, event.collegeId);
+    }
+
+    if (data.to === "PENDING_APPROVAL") {
+      const collegeAdminIds = await getActiveCollegeAdminIds(tx, event.collegeId);
+      await createNotifications(
+        tx,
+        collegeAdminIds.map((userId) => ({
+          collegeId: event.collegeId,
+          userId,
+          type: "MODERATION_UPDATE" as const,
+          title: "Event awaiting approval",
+          body: `"${event.title}" by ${event.club.name} was submitted for college approval.`,
+          actionUrl: `/college/events/${event.id}`,
+        })),
+      );
     }
 
     if (data.to === "PUBLISHED") {

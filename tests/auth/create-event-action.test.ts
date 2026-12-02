@@ -107,4 +107,22 @@ describe("createEventAction", () => {
     expect(mockCreateEventDraft).toHaveBeenCalledTimes(1);
     expect(mockTransitionEvent).not.toHaveBeenCalled();
   });
+
+  it("converts naive datetime-local values using tzOffsetMinutes so Asia/Kolkata matches UTC", async () => {
+    const fd = makeBaseFormData();
+    fd.set("intent", "draft");
+    fd.set("tzOffsetMinutes", "-330"); // Asia/Kolkata (UTC+5:30)
+
+    await expect(createEventAction(initialDashboardActionState, fd)).rejects.toThrow(
+      "REDIRECT:/club/events/event-1?club=club-1",
+    );
+
+    expect(mockCreateEventDraft).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "club-admin-1" }),
+      expect.objectContaining({
+        startsAt: "2026-12-10T04:30:00.000Z",
+        endsAt: "2026-12-10T07:30:00.000Z",
+      }),
+    );
+  });
 });

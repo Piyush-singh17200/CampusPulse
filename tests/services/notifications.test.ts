@@ -144,13 +144,21 @@ describe("event notifications", () => {
       disabledManager.id,
       otherClubManager.id,
       otherCollegeManager.id,
-      fixture.collegeAdmin.id,
     ]) {
       await expect(moderationNotifications(userId)).resolves.toHaveLength(0);
     }
 
+    const collegeAdminNotifications = await moderationNotifications(fixture.collegeAdmin.id);
+    expect(collegeAdminNotifications).toHaveLength(1);
+    expect(collegeAdminNotifications[0]).toMatchObject({
+      collegeId: event.collegeId,
+      type: "MODERATION_UPDATE",
+      title: "Event awaiting approval",
+      actionUrl: `/college/events/${event.id}`,
+    });
+
     const total = await prisma.notification.count({ where: { type: "MODERATION_UPDATE" } });
-    expect(total).toBe(2);
+    expect(total).toBe(3);
   });
 
   it("includes the rejection reason in manager notifications and does not duplicate on retry", async () => {

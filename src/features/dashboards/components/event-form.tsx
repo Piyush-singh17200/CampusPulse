@@ -1,7 +1,7 @@
 "use client";
 
 import { LoaderCircle } from "lucide-react";
-import { useActionState } from "react";
+import { useActionState, useEffect, useRef } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Field, Input, Textarea } from "@/components/ui/field";
@@ -35,12 +35,20 @@ export function EventForm({
   action: EventAction;
 }) {
   const [state, formAction, pending] = useActionState(action, initialDashboardActionState);
+  const tzInputRef = useRef<HTMLInputElement>(null);
   const selectedCategories = new Set(event?.categories.map((item) => item.category.id) ?? []);
   const selectedInterests = new Set(event?.interests.map((item) => item.interest.id) ?? []);
+
+  useEffect(() => {
+    if (tzInputRef.current) {
+      tzInputRef.current.value = String(new Date().getTimezoneOffset());
+    }
+  }, []);
 
   return (
     <form action={formAction} className="space-y-6" noValidate>
       <input type="hidden" name="clubId" value={clubId} />
+      <input ref={tzInputRef} type="hidden" name="tzOffsetMinutes" defaultValue="" />
       {event ? <input type="hidden" name="eventId" value={event.id} /> : null}
 
       <div className="grid gap-5 sm:grid-cols-2">

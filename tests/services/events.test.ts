@@ -258,4 +258,57 @@ describe("event lifecycle", () => {
     expect(audit?.actorUserId).toBe(superAdmin.id);
     expect(audit?.collegeId).toBe(event.collegeId);
   });
+
+  it("allows editing and resubmitting a rejected event directly to PENDING_APPROVAL and notifies only its college admins", async () => {
+    const collegeA = await createCollege();
+    const collegeB = await createCollege();
+    const clubAdmin = await createUser({ collegeId: collegeA.id, role: "CLUB_ADMIN" });
+    const collegeAdminA = await createUser({ collegeId: collegeA.id, role: "COLLEGE_ADMIN" });
+    const collegeAdminB = await createUser({ collegeId: collegeB.id, role: "COLLEGE_ADMIN" });
+    const club = await createClub({ collegeId: collegeA.id, createdById: clubAdmin.id });
+    await prisma.clubMembership.create({
+      data: {
+        collegeId: collegeA.id,
+        clubId: club.id,
+        userId: clubAdmin.id,
+        role: "PRESIDENT",
+        status: "ACTIVE",
+      },
+    });
+
+    const clubActor = await actorForUser(clubAdmin.id);
+    const collegeActorA = await actorForUser(collegeAdminA.id);
+
+    const draft = await createEventDraft(clubActor!, {
+      clubId: club.id,
+      title: "Robotics Resubmit Demo",
+      startsAt: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString(),
+      endsAt: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000 + 2 * 60 * 60 * 1000).toISOString(),
+      venueName: "Hall A",
+    });
+
+    await transitionEvent(clubActor!, { eventId: draft.id, to: "PENDING_APPROVAL" });
+    const initialNotificationsA = await prisma.notification.findMany({
+      where: { userId: collegeAdminA.id },
+    });
+    expect(initialNotificationsA).toHaveLength(1);
+    expect(initialNotificationsA[0]?.actionUrl).toBe(`/college/events/${draft.id}`);
+    expect(await prisma.notification.count({ where: { userId: collegeAdminB.id } })).toBe(0);
+
+    await transitionEvent(collegeActorA!, {
+      eventId: draft.id,
+      to: "REJECTED",
+      reason: "Add clear agenda and venue details.",
+    });
+
+    // Club admin resubmits directly from REJECTED -> PENDING_APPROVAL.
+    const resubmitted = await transitionEvent(clubActor!, {
+      eventId: draft.id,
+      to: "PENDING_APPROVAL",
+    });
+    expect(resubmitted.status).toBe("PENDING_APPROVAL");
+    expect(resubmitted.rejectionReason).toBeNull();
+    expect(await prisma.notification.count({ where: { userId: collegeAdminA.id } })).toBe(2);
+    expect(await prisma.notification.count({ where: { userId: collegeAdminB.id } })).toBe(0);
+  });
 });

@@ -61,3 +61,20 @@ export async function getAttendedRegistrationUserIds(
 
   return [...new Set(registrations.map((registration) => registration.studentProfile.userId))];
 }
+
+export async function getActiveCollegeAdminIds(
+  tx: Prisma.TransactionClient,
+  collegeId: string,
+): Promise<string[]> {
+  const admins = await tx.user.findMany({
+    where: {
+      collegeId,
+      role: "COLLEGE_ADMIN",
+      status: "ACTIVE",
+      deletedAt: null,
+    },
+    select: { id: true },
+  });
+
+  return admins.map((admin) => admin.id);
+}
