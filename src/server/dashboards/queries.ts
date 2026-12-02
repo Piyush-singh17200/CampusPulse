@@ -1502,6 +1502,43 @@ export async function getCollegeEventAttendance(
   };
 }
 
+export async function getCollegeAttendanceWorkspace(
+  actor: AuthenticatedActor,
+  requestedEventId?: string,
+  filters: ClubAttendanceFilters = {},
+) {
+  assertCollegeDashboard(actor);
+  const collegeId = actor.collegeId!;
+
+  const events = await prisma.event.findMany({
+    where: {
+      collegeId,
+      deletedAt: null,
+      status: { in: ["PUBLISHED", "COMPLETED"] },
+    },
+    orderBy: [{ startsAt: "desc" }],
+    take: 50,
+    select: {
+      id: true,
+      title: true,
+      startsAt: true,
+      endsAt: true,
+      status: true,
+      venueName: true,
+      club: { select: { id: true, name: true } },
+    },
+  });
+
+  const selectedSummary = events.find((item) => item.id === requestedEventId) ?? events[0] ?? null;
+
+  if (!selectedSummary) {
+    return { events, detail: null };
+  }
+
+  const detail = await getCollegeEventAttendance(actor, selectedSummary.id, filters);
+  return { events, detail };
+}
+
 export async function getClubAnalytics(actor: AuthenticatedActor, requestedClubId?: string) {
   const workspace = await getClubWorkspace(actor, requestedClubId);
 
@@ -1834,6 +1871,17 @@ export async function getCollegeClub(actor: AuthenticatedActor, clubId: string) 
         select: eventListSelect,
         orderBy: { startsAt: "desc" },
         take: 20,
+      },
+      attachments: {
+        where: { deletedAt: null },
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          fileName: true,
+          mimeType: true,
+          byteSize: true,
+          createdAt: true,
+        },
       },
     },
   });

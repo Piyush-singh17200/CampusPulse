@@ -24,16 +24,20 @@ export async function GET() {
   }
 
   if (user.role === "SUPER_ADMIN") {
-    const [latestAudit, collegeCount] = await Promise.all([
+    const [latestAudit, collegeCount, unreadMessages] = await Promise.all([
       prisma.auditLog.findFirst({
         orderBy: { createdAt: "desc" },
         select: { id: true, createdAt: true },
       }),
       prisma.college.count({ where: { deletedAt: null } }),
+      prisma.portalMessage.count({ where: { recipientId: user.id, readAt: null } }),
     ]);
 
-    const version = `platform:${collegeCount}:${latestAudit?.id ?? "none"}:${latestAudit?.createdAt.getTime() ?? 0}`;
-    return Response.json({ version, unreadCount: 0 }, { status: 200, headers: NO_STORE_HEADERS });
+    const version = `platform:${collegeCount}:${unreadMessages}:${latestAudit?.id ?? "none"}:${latestAudit?.createdAt.getTime() ?? 0}`;
+    return Response.json(
+      { version, unreadCount: unreadMessages },
+      { status: 200, headers: NO_STORE_HEADERS },
+    );
   }
 
   if (!user.collegeId) {
@@ -43,7 +47,7 @@ export async function GET() {
     );
   }
 
-  const [latestAudit, latestNotification, unreadCount] = await Promise.all([
+  const [latestAudit, latestNotification, unreadCount, unreadMessages] = await Promise.all([
     prisma.auditLog.findFirst({
       where: { collegeId: user.collegeId },
       orderBy: { createdAt: "desc" },
@@ -57,6 +61,9 @@ export async function GET() {
     prisma.notification.count({
       where: { userId: user.id, collegeId: user.collegeId, readAt: null },
     }),
+    prisma.portalMessage.count({
+      where: { recipientId: user.id, readAt: null },
+    }),
   ]);
 
   const version = [
@@ -64,6 +71,7 @@ export async function GET() {
     latestAudit?.id ?? "none",
     latestAudit?.createdAt.getTime() ?? 0,
     unreadCount,
+    unreadMessages,
     latestNotification?.id ?? "none",
     latestNotification?.readAt?.getTime() ?? 0,
   ].join(":");

@@ -8,7 +8,7 @@ import { DomainError } from "@/server/errors";
  * the same path-traversal and type restrictions.
  */
 const POSTER_KEY_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(jpg|png|webp)$/i;
+  /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(jpg|png|webp)|club-[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(pdf|txt|jpg|png|webp))$/i;
 
 export function isPosterStorageKey(value: string): boolean {
   return POSTER_KEY_PATTERN.test(value);

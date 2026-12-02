@@ -13,9 +13,11 @@ import { StatusBadge } from "@/components/dashboard/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { buttonStyles } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/states";
+import { PortalMessageComposer } from "@/features/dashboards/components/portal-message-composer";
 import { formatDateTime, titleCase } from "@/lib/format";
 import { requireDashboardRole } from "@/server/auth/page-guard";
 import { getCollegeDashboard } from "@/server/dashboards/queries";
+import { getPortalMessageComposerOptions } from "@/services/portal-messages";
 
 export const metadata: Metadata = {
   title: "College overview",
@@ -24,7 +26,10 @@ export const metadata: Metadata = {
 
 export default async function CollegeOverviewPage() {
   const user = await requireDashboardRole("COLLEGE_ADMIN");
-  const data = await getCollegeDashboard(user);
+  const [data, composerOptions] = await Promise.all([
+    getCollegeDashboard(user),
+    getPortalMessageComposerOptions(user),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -307,6 +312,18 @@ export default async function CollegeOverviewPage() {
           </SectionCard>
         </aside>
       </div>
+
+      <SectionCard
+        title="Send Notice / Message / Query"
+        description="Send announcements to college students or clubs, message an individual user, or contact Super Admin."
+        action={
+          <Link href="/college/messages" className={buttonStyles({ variant: "ghost", size: "sm" })}>
+            My Messages
+          </Link>
+        }
+      >
+        <PortalMessageComposer role="COLLEGE_ADMIN" options={composerOptions} />
+      </SectionCard>
     </div>
   );
 }

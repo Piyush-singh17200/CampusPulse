@@ -1,12 +1,21 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import { DashboardPageHeader, MetricCard, SectionCard } from "@/components/dashboard/primitives";
 import { StatusBadge } from "@/components/dashboard/status-badge";
+import { buttonStyles } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/states";
-import { sendPlatformNotificationAction } from "@/features/dashboards/actions";
+import {
+  adminOverrideRegistrationAction,
+  sendPlatformNotificationAction,
+  toggleStudentPrivilegeAction,
+} from "@/features/dashboards/actions";
+import { ActionForm } from "@/features/dashboards/components/action-form";
 import { PlatformMessageForm } from "@/features/dashboards/components/platform-message-form";
+import { formatDateTime } from "@/lib/format";
 import { requireDashboardRole } from "@/server/auth/page-guard";
 import { getPlatformStudentsOverview } from "@/services/platform-oversight";
+import { getAdminStudentControlDetail } from "@/services/student-controls";
 
 export const metadata: Metadata = {
   title: "Platform students",
@@ -24,8 +33,14 @@ export default async function PlatformStudentsPage({
   const params = await searchParams;
   const search = typeof params.q === "string" ? params.q : "";
   const collegeId = typeof params.collegeId === "string" ? params.collegeId : "";
+  const selectedStudentId = typeof params.studentId === "string" ? params.studentId : "";
 
-  const data = await getPlatformStudentsOverview(user, { search, collegeId });
+  const [data, studentDetail] = await Promise.all([
+    getPlatformStudentsOverview(user, { search, collegeId }),
+    selectedStudentId
+      ? getAdminStudentControlDetail(user, selectedStudentId)
+      : Promise.resolve(null),
+  ]);
 
   const broadcastOptions = [
     {
@@ -132,6 +147,7 @@ export default async function PlatformStudentsPage({
                   <th className="px-4 py-3">Attended</th>
                   <th className="px-4 py-3">Clubs</th>
                   <th className="px-4 py-3">Feedback</th>
+                  <th className="px-4 py-3 text-right">Controls</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -153,6 +169,14 @@ export default async function PlatformStudentsPage({
                     <td className="px-4 py-3 font-semibold text-forest">{student.attendedCount}</td>
                     <td className="px-4 py-3 text-ink-soft">{student.clubsCount}</td>
                     <td className="px-4 py-3 text-ink-soft">{student.feedbackCount}</td>
+                    <td className="px-4 py-3 text-right">
+                      <Link
+                        href={`/platform/students?studentId=${student.id}${search ? `&q=${encodeURIComponent(search)}` : ""}${collegeId ? `&collegeId=${encodeURIComponent(collegeId)}` : ""}`}
+                        className={buttonStyles({ variant: "outline", size: "sm" })}
+                      >
+                        Manage
+                      </Link>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -167,6 +191,91 @@ export default async function PlatformStudentsPage({
           </div>
         )}
       </SectionCard>
+
+      {studentDetail ? (
+        <SectionCard
+          title={`Student Controls · ${studentDetail.student.name}`}
+          description={`${studentDetail.student.email} · ${studentDetail.student.college?.name ?? "College"}`}
+        >
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="rounded-lg border border-line bg-canvas/60 p-4">
+              <h3 className="text-xs font-bold uppercase tracking-[0.12em] text-ink">
+                Registration Privileges
+              </h3>
+              <p className="mt-1 text-xs text-muted">
+                {studentDetail.student.studentProfile?.registrationSuspended
+                  ? `Suspended: ${studentDetail.student.studentProfile.registrationSuspendedReason ?? "No reason specified"}`
+                  : "Student can register for upcoming college events."}
+              </p>
+              <div className="mt-3">
+                <ActionForm
+                  action={toggleStudentPrivilegeAction}
+                  submitLabel={
+                    studentDetail.student.studentProfile?.registrationSuspended
+                      ? "Restore privileges"
+                      : "Suspend registrations"
+                  }
+                  variant={
+                    studentDetail.student.studentProfile?.registrationSuspended
+                      ? "primary"
+                      : "signal"
+                  }
+                >
+                  <input type="hidden" name="studentUserId" value={studentDetail.student.id} />
+                  <input
+                    type="hidden"
+                    name="suspend"
+                    value={
+                      studentDetail.student.studentProfile?.registrationSuspended ? "false" : "true"
+                    }
+                  />
+                  {!studentDetail.student.studentProfile?.registrationSuspended ? (
+                    <input
+                      name="reason"
+                      placeholder="Reason for suspension (optional)"
+                      className="h-9 w-full rounded-md border border-line-strong bg-paper px-3 text-xs text-ink"
+                    />
+                  ) : null}
+                </ActionForm>
+              </div>
+            </div>
+
+            <div className="rounded-lg border border-line bg-canvas/60 p-4">
+              <h3 className="text-xs font-bold uppercase tracking-[0.12em] text-ink">
+                Manual Event Enrollment
+              </h3>
+              <div className="mt-3">
+                <ActionForm action={adminOverrideRegistrationAction} submitLabel="Apply override">
+                  <input type="hidden" name="studentUserId" value={studentDetail.student.id} />
+                  <select
+                    name="eventId"
+                    required
+                    defaultValue=""
+                    className="h-9 w-full rounded-md border border-line-strong bg-paper px-2.5 text-xs text-ink"
+                  >
+                    <option value="" disabled>
+                      Select event...
+                    </option>
+                    {studentDetail.availableEvents.map((ev) => (
+                      <option key={ev.id} value={ev.id}>
+                        {ev.title} ({formatDateTime(ev.startsAt)})
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    name="overrideAction"
+                    defaultValue="ENROLL"
+                    className="h-9 w-full rounded-md border border-line-strong bg-paper px-2.5 text-xs text-ink"
+                  >
+                    <option value="ENROLL">Manually Enroll (Confirmed)</option>
+                    <option value="CANCEL">Cancel / Revoke Registration</option>
+                  </select>
+                </ActionForm>
+              </div>
+            </div>
+          </div>
+        </SectionCard>
+      ) : null}
     </div>
   );
 }

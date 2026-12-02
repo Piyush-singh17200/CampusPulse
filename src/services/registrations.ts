@@ -175,11 +175,24 @@ export async function registerForEvent(actor: AuthenticatedActor, input: unknown
         where: {
           userId_collegeId: { userId: actor.id, collegeId: actor.collegeId },
         },
-        select: { id: true, collegeId: true },
+        select: {
+          id: true,
+          collegeId: true,
+          registrationSuspended: true,
+          registrationSuspendedReason: true,
+        },
       });
 
       if (!studentProfile) {
         throw new ActorNotAuthorizedError("Only students with a profile can register.");
+      }
+
+      if (studentProfile.registrationSuspended) {
+        throw new ActorNotAuthorizedError(
+          studentProfile.registrationSuspendedReason
+            ? `Your event registration privileges are suspended: ${studentProfile.registrationSuspendedReason}`
+            : "Your event registration privileges are currently suspended by an administrator.",
+        );
       }
 
       await lockEvent(tx, data.eventId, studentProfile.collegeId);

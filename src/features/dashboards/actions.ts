@@ -25,6 +25,7 @@ import {
   updateClubProfile,
 } from "@/services/clubs";
 import { reviewDuplicate } from "@/services/duplicate-events";
+import { uploadClubAttachments } from "@/services/club-attachments";
 import { createEventDraft, transitionEvent, updateEvent } from "@/services/events";
 import {
   markAllNotificationsRead,
@@ -32,9 +33,19 @@ import {
   updateNotificationPreferences,
 } from "@/services/notifications";
 import { applyPosterOcrReview, processPosterOcr } from "@/services/poster-ocr";
+import {
+  markAllPortalMessagesRead,
+  markPortalMessageRead,
+  replyToPortalMessage,
+  sendPortalMessage,
+} from "@/services/portal-messages";
 import { removeEventPoster, uploadEventPoster } from "@/services/posters";
 import { cancelRegistration, registerForEvent } from "@/services/registrations";
 import { saveEvent, unsaveEvent } from "@/services/saved-events";
+import {
+  adminOverrideStudentRegistration,
+  toggleStudentRegistrationPrivilege,
+} from "@/services/student-controls";
 import { updateStudentProfile } from "@/services/student-profile";
 import { changeUserStatus } from "@/services/user-status";
 import { changeUserRole } from "@/services/users";
@@ -612,10 +623,16 @@ export async function submitClubApplicationAction(
 ): Promise<DashboardActionState> {
   try {
     const user = await limitedActor(RATE_LIMITS.adminWriteUser);
-    await submitClubApplication(user, {
+    const created = await submitClubApplication(user, {
       name: field(formData, "name"),
       description: nullableField(formData, "description") ?? undefined,
     });
+    const files = formData
+      .getAll("attachments")
+      .filter((entry): entry is File => entry instanceof File && entry.size > 0);
+    if (files.length) {
+      await uploadClubAttachments(user, created.id, files);
+    }
     revalidatePath("/student");
     revalidatePath("/student/clubs");
     revalidatePath("/college");
@@ -632,11 +649,18 @@ export async function resubmitClubApplicationAction(
 ): Promise<DashboardActionState> {
   try {
     const user = await limitedActor(RATE_LIMITS.adminWriteUser);
+    const clubId = field(formData, "clubId");
     await resubmitClubApplication(user, {
-      clubId: field(formData, "clubId"),
+      clubId,
       name: field(formData, "name"),
       description: nullableField(formData, "description") ?? undefined,
     });
+    const files = formData
+      .getAll("attachments")
+      .filter((entry): entry is File => entry instanceof File && entry.size > 0);
+    if (files.length) {
+      await uploadClubAttachments(user, clubId, files);
+    }
     revalidatePath("/student/clubs");
     revalidatePath("/college");
     revalidatePath("/college/approvals");
@@ -978,6 +1002,133 @@ export async function sendPlatformNotificationAction(
     revalidatePath("/platform/audit-logs");
     return success(
       `Notification delivered to ${sentCount} recipient${sentCount === 1 ? "" : "s"}.`,
+    );
+  } catch (error) {
+    return errorState(error);
+  }
+}
+
+export async function sendPortalMessageAction(
+  _previous: DashboardActionState,
+  formData: FormData,
+): Promise<DashboardActionState> {
+  try {
+    const user = await limitedActor(RATE_LIMITS.adminWriteUser);
+    const { sentCount } = await sendPortalMessage(user, {
+      scope: field(formData, "scope"),
+      targetId: nullableField(formData, "targetId") ?? undefined,
+      category: field(formData, "category") || "NOTICE",
+      subject: field(formData, "subject"),
+      body: field(formData, "body"),
+    });
+    revalidatePath("/platform");
+    revalidatePath("/platform/messages");
+    revalidatePath("/college");
+    revalidatePath("/college/messages");
+    revalidatePath("/club");
+    revalidatePath("/club/messages");
+    revalidatePath("/student");
+    revalidatePath("/student/messages");
+    return success(`Sent to ${sentCount} recipient${sentCount === 1 ? "" : "s"}.`);
+  } catch (error) {
+    return errorState(error);
+  }
+}
+
+export async function replyPortalMessageAction(
+  _previous: DashboardActionState,
+  formData: FormData,
+): Promise<DashboardActionState> {
+  try {
+    const user = await limitedActor(RATE_LIMITS.adminWriteUser);
+    await replyToPortalMessage(user, {
+      parentId: field(formData, "parentId"),
+      body: field(formData, "body"),
+    });
+    revalidatePath("/platform/messages");
+    revalidatePath("/college/messages");
+    revalidatePath("/club/messages");
+    revalidatePath("/student/messages");
+    return success("Reply sent.");
+  } catch (error) {
+    return errorState(error);
+  }
+}
+
+export async function markPortalMessageReadAction(
+  _previous: DashboardActionState,
+  formData: FormData,
+): Promise<DashboardActionState> {
+  try {
+    const user = await limitedActor(RATE_LIMITS.registrationWriteUser);
+    await markPortalMessageRead(user, field(formData, "messageId"));
+    revalidatePath("/platform/messages");
+    revalidatePath("/college/messages");
+    revalidatePath("/club/messages");
+    revalidatePath("/student/messages");
+    return success("Marked as read.");
+  } catch (error) {
+    return errorState(error);
+  }
+}
+
+export async function markAllPortalMessagesReadAction(): Promise<DashboardActionState> {
+  try {
+    const user = await limitedActor(RATE_LIMITS.registrationWriteUser);
+    await markAllPortalMessagesRead(user);
+    revalidatePath("/platform/messages");
+    revalidatePath("/college/messages");
+    revalidatePath("/club/messages");
+    revalidatePath("/student/messages");
+    return success("All messages marked as read.");
+  } catch (error) {
+    return errorState(error);
+  }
+}
+
+export async function toggleStudentPrivilegeAction(
+  _previous: DashboardActionState,
+  formData: FormData,
+): Promise<DashboardActionState> {
+  try {
+    const user = await limitedActor(RATE_LIMITS.adminWriteUser);
+    const suspend = field(formData, "suspend") === "true";
+    await toggleStudentRegistrationPrivilege(user, {
+      studentUserId: field(formData, "studentUserId"),
+      suspend,
+      reason: nullableField(formData, "reason") ?? undefined,
+    });
+    revalidatePath("/college/student-controls");
+    revalidatePath("/platform/students");
+    return success(
+      suspend
+        ? "Student registration privileges suspended."
+        : "Student registration privileges restored.",
+    );
+  } catch (error) {
+    return errorState(error);
+  }
+}
+
+export async function adminOverrideRegistrationAction(
+  _previous: DashboardActionState,
+  formData: FormData,
+): Promise<DashboardActionState> {
+  try {
+    const user = await limitedActor(RATE_LIMITS.adminWriteUser);
+    const overrideAction = field(formData, "overrideAction") === "CANCEL" ? "CANCEL" : "ENROLL";
+    await adminOverrideStudentRegistration(user, {
+      studentUserId: field(formData, "studentUserId"),
+      eventId: field(formData, "eventId"),
+      action: overrideAction,
+    });
+    revalidatePath("/college/student-controls");
+    revalidatePath("/platform/students");
+    revalidatePath("/student/registrations");
+    return success(
+      overrideAction === "ENROLL"
+        ? "Student manually enrolled in event."
+        : "Student registration cancelled.",
     );
   } catch (error) {
     return errorState(error);

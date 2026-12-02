@@ -46,9 +46,9 @@ export default async function ClubEditEventPage({
 
   const options = await getClubEventFormOptions(user);
 
-  const editable = data.event.status === "DRAFT" || data.event.status === "REJECTED";
+  const editable = data.event.status !== "CANCELLED" && data.event.status !== "COMPLETED";
   const ocrReview =
-    editable && data.event.posters.length
+    (data.event.status === "DRAFT" || data.event.status === "REJECTED") && data.event.posters.length
       ? await getPosterOcrReviewForEvent(user, data.event.id)
       : null;
   const canManagePoster =

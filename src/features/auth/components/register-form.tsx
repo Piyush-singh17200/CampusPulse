@@ -1,13 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 
 import { Field, Input, Select } from "@/components/ui/field";
 import { registerAction } from "@/features/auth/actions";
 import { FormMessage, SubmitButton } from "@/features/auth/components/form-feedback";
 import { GoogleAuthSection } from "@/features/auth/components/google-auth-button";
 import { PasswordInput } from "@/features/auth/components/password-input";
+import {
+  SignInAsSelector,
+  type IntendedPortalRole,
+} from "@/features/auth/components/sign-in-as-selector";
 import { initialAuthState } from "@/features/auth/types";
 
 export type CollegeOption = {
@@ -24,12 +28,20 @@ export function RegisterForm({
   googleConfigured?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(registerAction, initialAuthState);
+  const [intendedRole, setIntendedRole] = useState<IntendedPortalRole>("STUDENT");
   const errors = state.fieldErrors;
   const registrationUnavailable = colleges.length === 0;
+  const callbackURL = `/auth/redirect?intended=${intendedRole}`;
 
   return (
     <div className="space-y-5">
-      <GoogleAuthSection configured={googleConfigured} dividerLabel="OR" />
+      <SignInAsSelector value={intendedRole} onChange={setIntendedRole} mode="register" />
+
+      <GoogleAuthSection
+        configured={googleConfigured}
+        callbackURL={callbackURL}
+        dividerLabel="OR"
+      />
 
       <form action={formAction} className="space-y-5" noValidate>
         <FormMessage state={state} />

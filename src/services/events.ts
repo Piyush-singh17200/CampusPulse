@@ -406,8 +406,8 @@ export async function updateEventInTransaction(
 
   assertCanManageEvent(actor, event);
 
-  if (event.status !== "DRAFT" && event.status !== "REJECTED") {
-    throw new InvalidTransitionError("Only draft or rejected events can be edited.");
+  if (event.status === "CANCELLED" || event.status === "COMPLETED") {
+    throw new InvalidTransitionError("Cancelled or completed events cannot be edited.");
   }
 
   const merged = {

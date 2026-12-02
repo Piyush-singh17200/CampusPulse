@@ -13,6 +13,7 @@ import {
   LayoutDashboard,
   LoaderCircle,
   LogOut,
+  Mail,
   Menu,
   MessageSquareText,
   Plus,
@@ -33,6 +34,7 @@ import { BrandMark } from "@/components/brand-mark";
 import { Button, buttonStyles } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
 import { logoutAction } from "@/features/auth/actions";
+import { AiAssistantWidget } from "@/features/dashboards/components/ai-assistant-widget";
 
 export type DashboardIcon =
   | "overview"
@@ -52,7 +54,8 @@ export type DashboardIcon =
   | "clubs"
   | "users"
   | "college"
-  | "platform";
+  | "platform"
+  | "messages";
 
 const icons = {
   overview: LayoutDashboard,
@@ -73,6 +76,7 @@ const icons = {
   users: UsersRound,
   college: Building2,
   platform: ShieldCheck,
+  messages: Mail,
 } satisfies Record<DashboardIcon, typeof LayoutDashboard>;
 
 export type DashboardNavItem = {
@@ -81,6 +85,7 @@ export type DashboardNavItem = {
   icon: DashboardIcon;
   exact?: boolean;
   group?: string;
+  badgeCount?: number;
 };
 
 type DashboardShellProps = {
@@ -400,7 +405,12 @@ export function DashboardShell({
                         )}
                       />
                     )}
-                    <span className="truncate">{item.label}</span>
+                    <span className="flex-1 truncate">{item.label}</span>
+                    {typeof item.badgeCount === "number" && item.badgeCount > 0 ? (
+                      <span className="rounded-full bg-signal px-1.5 py-0.5 text-[10px] font-bold leading-none text-paper">
+                        {item.badgeCount > 99 ? "99+" : item.badgeCount}
+                      </span>
+                    ) : null}
                   </Link>
                 </li>
               </Fragment>
@@ -563,6 +573,7 @@ export function DashboardShell({
           {children}
         </main>
       </div>
+      <AiAssistantWidget />
     </div>
   );
 }

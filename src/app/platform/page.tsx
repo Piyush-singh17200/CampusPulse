@@ -17,9 +17,11 @@ import {
 } from "@/components/dashboard/primitives";
 import { StatusBadge } from "@/components/dashboard/status-badge";
 import { buttonStyles } from "@/components/ui/button";
+import { PortalMessageComposer } from "@/features/dashboards/components/portal-message-composer";
 import { formatDateTime, titleCase } from "@/lib/format";
 import { requireDashboardRole } from "@/server/auth/page-guard";
 import { getPlatformDashboard } from "@/server/dashboards/queries";
+import { getPortalMessageComposerOptions } from "@/services/portal-messages";
 
 export const metadata: Metadata = {
   title: "Platform overview",
@@ -28,7 +30,10 @@ export const metadata: Metadata = {
 
 export default async function PlatformOverviewPage() {
   const user = await requireDashboardRole("SUPER_ADMIN");
-  const data = await getPlatformDashboard(user);
+  const [data, composerOptions] = await Promise.all([
+    getPlatformDashboard(user),
+    getPortalMessageComposerOptions(user),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -224,6 +229,21 @@ export default async function PlatformOverviewPage() {
           </SectionCard>
         </aside>
       </div>
+
+      <SectionCard
+        title="Send Notice / Message"
+        description="Broadcast platform announcements or message a specific student, club, or college admin."
+        action={
+          <Link
+            href="/platform/messages"
+            className={buttonStyles({ variant: "ghost", size: "sm" })}
+          >
+            My Messages
+          </Link>
+        }
+      >
+        <PortalMessageComposer role="SUPER_ADMIN" options={composerOptions} />
+      </SectionCard>
     </div>
   );
 }

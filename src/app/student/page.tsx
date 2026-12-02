@@ -19,9 +19,11 @@ import { buttonStyles } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/states";
 import { ActionForm } from "@/features/dashboards/components/action-form";
 import { saveEventAction, unsaveEventAction } from "@/features/dashboards/actions";
+import { PortalMessageComposer } from "@/features/dashboards/components/portal-message-composer";
 import { formatDate, formatDateTime, formatTime } from "@/lib/format";
 import { requireDashboardRole } from "@/server/auth/page-guard";
 import { getStudentDashboard } from "@/server/dashboards/queries";
+import { getPortalMessageComposerOptions } from "@/services/portal-messages";
 
 export const metadata: Metadata = {
   title: "Student overview",
@@ -30,7 +32,10 @@ export const metadata: Metadata = {
 
 export default async function StudentOverviewPage() {
   const user = await requireDashboardRole("STUDENT");
-  const data = await getStudentDashboard(user);
+  const [data, composerOptions] = await Promise.all([
+    getStudentDashboard(user),
+    getPortalMessageComposerOptions(user),
+  ]);
 
   if (!data.profile || !data.college) {
     return (
@@ -557,6 +562,18 @@ export default async function StudentOverviewPage() {
           </SectionCard>
         </aside>
       </div>
+
+      <SectionCard
+        title="Send Query or Message"
+        description="Ask a Club Admin, your College Admin, or Platform Support a question directly from your dashboard."
+        action={
+          <Link href="/student/messages" className={buttonStyles({ variant: "ghost", size: "sm" })}>
+            My Messages
+          </Link>
+        }
+      >
+        <PortalMessageComposer role="STUDENT" options={composerOptions} />
+      </SectionCard>
     </div>
   );
 }

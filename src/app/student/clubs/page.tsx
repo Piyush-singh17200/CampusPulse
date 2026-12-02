@@ -144,6 +144,22 @@ export default async function StudentClubsPage() {
                     className={inputClassName}
                   />
                 </label>
+                <label className="block">
+                  <span className="text-[11px] font-semibold text-ink-soft">
+                    Supporting documents &amp; media (optional)
+                  </span>
+                  <input
+                    type="file"
+                    name="attachments"
+                    multiple
+                    accept=".pdf,.png,.jpg,.jpeg,.webp,.txt"
+                    className="mt-1.5 block w-full rounded-md border border-dashed border-line-strong bg-canvas px-3 py-2 text-xs text-ink-soft file:mr-3 file:rounded file:border-0 file:bg-forest-soft file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-forest"
+                  />
+                  <span className="mt-1 block text-[11px] text-muted">
+                    Attach proposals, constitutions, or logos (PDF, PNG, JPEG, WebP, TXT; max 5 MB
+                    each, up to 5 files).
+                  </span>
+                </label>
                 <p className="text-[11px] leading-5 text-muted">
                   You will become the club president only if the application is approved. Until
                   then, your account keeps the student role.

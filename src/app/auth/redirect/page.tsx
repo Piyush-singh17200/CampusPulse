@@ -13,8 +13,14 @@ export const dynamic = "force-dynamic";
  * Resolves the user's authoritative role and college from PostgreSQL via
  * getCurrentUser() and routes them to their role workspace.
  */
-export default async function AuthRedirectPage() {
+export default async function AuthRedirectPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const user = await getCurrentUser();
+  const params = await searchParams;
+  const intended = typeof params.intended === "string" ? params.intended : undefined;
 
   if (!user) {
     let hasSession = false;
@@ -48,5 +54,9 @@ export default async function AuthRedirectPage() {
     });
   }
 
-  redirect(resolvePostAuthRedirectPath(user));
+  const destination = resolvePostAuthRedirectPath(user);
+  if (intended && intended !== user.role) {
+    redirect(`${destination}?roleNotice=mismatch`);
+  }
+  redirect(destination);
 }

@@ -1,13 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 
 import { Field, Input } from "@/components/ui/field";
 import { loginAction } from "@/features/auth/actions";
 import { FormMessage, SubmitButton } from "@/features/auth/components/form-feedback";
 import { GoogleAuthSection } from "@/features/auth/components/google-auth-button";
 import { PasswordInput } from "@/features/auth/components/password-input";
+import {
+  SignInAsSelector,
+  type IntendedPortalRole,
+} from "@/features/auth/components/sign-in-as-selector";
 import { initialAuthState } from "@/features/auth/types";
 
 export function LoginForm({
@@ -20,7 +24,9 @@ export function LoginForm({
   googleConfigured?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(loginAction, initialAuthState);
+  const [intendedRole, setIntendedRole] = useState<IntendedPortalRole>("STUDENT");
   const errors = state.fieldErrors;
+  const callbackURL = `/auth/redirect?intended=${intendedRole}`;
 
   return (
     <div className="space-y-5">
@@ -42,7 +48,13 @@ export function LoginForm({
         </div>
       ) : null}
 
-      <GoogleAuthSection configured={googleConfigured} dividerLabel="Or sign in with email" />
+      <SignInAsSelector value={intendedRole} onChange={setIntendedRole} mode="login" />
+
+      <GoogleAuthSection
+        configured={googleConfigured}
+        callbackURL={callbackURL}
+        dividerLabel="Or sign in with email"
+      />
 
       <form action={formAction} className="space-y-5" noValidate>
         <FormMessage state={state} />

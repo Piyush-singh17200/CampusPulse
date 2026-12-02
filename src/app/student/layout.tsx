@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import { DashboardShell, type DashboardNavItem } from "@/components/dashboard/dashboard-shell";
 import { requireDashboardRole } from "@/server/auth/page-guard";
+import { getUnreadPortalMessagesCount } from "@/services/portal-messages";
 
 export const metadata: Metadata = {
   title: "Student dashboard",
@@ -24,6 +25,18 @@ const navItems: DashboardNavItem[] = [
 
 export default async function StudentLayout({ children }: { children: ReactNode }) {
   const user = await requireDashboardRole("STUDENT");
+  const unreadMessages = await getUnreadPortalMessagesCount(user.id);
+  const items: DashboardNavItem[] = [
+    ...navItems.slice(0, 7),
+    {
+      href: "/student/messages",
+      label: "My Messages",
+      icon: "messages",
+      group: "You",
+      badgeCount: unreadMessages,
+    },
+    ...navItems.slice(7),
+  ];
 
   return (
     <DashboardShell
@@ -31,7 +44,7 @@ export default async function StudentLayout({ children }: { children: ReactNode 
       userName={user.name}
       userEmail={user.email}
       collegeName={user.college?.shortName ?? user.college?.name ?? "Your campus"}
-      navItems={navItems}
+      navItems={items}
       tone="forest"
     >
       {children}

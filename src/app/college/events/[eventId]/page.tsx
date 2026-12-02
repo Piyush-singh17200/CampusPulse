@@ -47,6 +47,14 @@ export default async function CollegeEventPage({
         description={event.summary ?? "Full event record and approval controls."}
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            {event.status !== "CANCELLED" && event.status !== "COMPLETED" ? (
+              <Link
+                href={`/college/events/${event.id}/edit`}
+                className={buttonStyles({ variant: "outline" })}
+              >
+                Edit event
+              </Link>
+            ) : null}
             {published || event.status === "COMPLETED" ? (
               <Link
                 href={`/college/events/${event.id}/attendance`}

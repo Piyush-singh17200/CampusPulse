@@ -134,6 +134,12 @@ enum DuplicateStatus {
   DISMISSED
 }
 
+enum PortalMessageCategory {
+  NOTICE
+  QUERY
+  REPLY
+}
+
 enum AuditAction {
   USER_ROLE_CHANGED
   USER_STATUS_CHANGED
@@ -169,6 +175,11 @@ enum AuditAction {
   NOTIFICATION_READ
   NOTIFICATION_PREFERENCES_UPDATED
   EXPORT_DOWNLOADED
+  CLUB_ATTACHMENT_UPLOADED
+  CLUB_ATTACHMENT_REMOVED
+  PORTAL_MESSAGE_SENT
+  STUDENT_PRIVILEGES_UPDATED
+  STUDENT_REGISTRATION_OVERRIDDEN
 }
 
 // Authentication events include anonymous attempts (for example, a login
@@ -207,6 +218,8 @@ model College {
   events                Event[]
   savedEvents           SavedEvent[]
   attendanceCredentials AttendanceCredential[]
+  clubAttachments       ClubAttachment[]
+  portalMessages        PortalMessage[]
   auditLogs             AuditLog[]
   authAuditEvents       AuthAuditEvent[]
 
@@ -233,8 +246,11 @@ model User {
   studentProfile         StudentProfile?
   clubMemberships        ClubMembership[]
   createdClubs           Club[]                  @relation("ClubCreator")
+  clubAttachments        ClubAttachment[]        @relation("ClubAttachmentUploader")
   createdEvents          Event[]                 @relation("EventCreator")
   notifications          Notification[]
+  sentPortalMessages     PortalMessage[]         @relation("PortalMessageSender")
+  receivedPortalMessages PortalMessage[]         @relation("PortalMessageRecipient")
   notificationPreference NotificationPreference?
   moderatedFeedback      EventFeedback[]         @relation("FeedbackModerator")
   auditLogs              AuditLog[]              @relation("AuditActor")
@@ -257,9 +273,11 @@ model StudentProfile {
   collegeId      String   @db.Uuid
   rollNumber     String?  @db.VarChar(64)
   department     String?  @db.VarChar(120)
-  graduationYear Int?
-  bio            String?  @db.VarChar(500)
-  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  graduationYear              Int?
+  bio                         String?  @db.VarChar(500)
+  registrationSuspended       Boolean  @default(false)
+  registrationSuspendedReason String?  @db.VarChar(500)
+  createdAt                   DateTime @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime @updatedAt @db.Timestamptz(3)
 
   user          User                @relation(fields: [userId, collegeId], references: [id, collegeId], onDelete: Cascade, onUpdate: Cascade)
@@ -293,6 +311,7 @@ model Club {
   college     College          @relation(fields: [collegeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   createdBy   User             @relation("ClubCreator", fields: [createdById, collegeId], references: [id, collegeId], onDelete: Restrict, onUpdate: Cascade)
   memberships ClubMembership[]
+  attachments ClubAttachment[]
   events      Event[]
 
   @@unique([collegeId, slug])
@@ -626,6 +645,51 @@ model Notification {
   @@index([collegeId, userId, type, createdAt])
   @@index([userId, createdAt])
   @@map("notifications")
+}
+
+model ClubAttachment {
+  id           String    @id @default(uuid()) @db.Uuid
+  collegeId    String    @db.Uuid
+  clubId       String    @db.Uuid
+  uploadedById String    @db.Uuid
+  storageKey   String    @unique @db.VarChar(500)
+  fileName     String    @db.VarChar(255)
+  mimeType     String    @db.VarChar(120)
+  byteSize     Int
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+  deletedAt    DateTime? @db.Timestamptz(3)
+
+  club       Club    @relation(fields: [clubId, collegeId], references: [id, collegeId], onDelete: Cascade, onUpdate: Cascade)
+  college    College @relation(fields: [collegeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  uploadedBy User    @relation("ClubAttachmentUploader", fields: [uploadedById, collegeId], references: [id, collegeId], onDelete: Restrict, onUpdate: Cascade)
+
+  @@index([collegeId, clubId, createdAt])
+  @@map("club_attachments")
+}
+
+model PortalMessage {
+  id          String                @id @default(uuid()) @db.Uuid
+  collegeId   String?               @db.Uuid
+  senderId    String                @db.Uuid
+  recipientId String                @db.Uuid
+  parentId    String?               @db.Uuid
+  category    PortalMessageCategory @default(NOTICE)
+  subject     String                @db.VarChar(160)
+  body        String                @db.VarChar(2000)
+  actionUrl   String?               @db.VarChar(500)
+  readAt      DateTime?             @db.Timestamptz(3)
+  createdAt   DateTime              @default(now()) @db.Timestamptz(3)
+
+  college   College?        @relation(fields: [collegeId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  sender    User            @relation("PortalMessageSender", fields: [senderId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  recipient User            @relation("PortalMessageRecipient", fields: [recipientId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  parent    PortalMessage?  @relation("PortalMessageThread", fields: [parentId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  replies   PortalMessage[] @relation("PortalMessageThread")
+
+  @@index([recipientId, readAt, createdAt])
+  @@index([senderId, createdAt])
+  @@index([collegeId, createdAt])
+  @@map("portal_messages")
 }
 
 // Optional in-app categories only. There are deliberately no email, SMS, or

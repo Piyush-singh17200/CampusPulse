@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import { DashboardShell, type DashboardNavItem } from "@/components/dashboard/dashboard-shell";
 import { requireDashboardRole } from "@/server/auth/page-guard";
+import { getUnreadPortalMessagesCount } from "@/services/portal-messages";
 
 export const metadata: Metadata = {
   title: "Platform administration",
@@ -29,7 +30,19 @@ function isDesignatedDemoSuperAdmin(email: string): boolean {
 
 export default async function PlatformLayout({ children }: { children: ReactNode }) {
   const user = await requireDashboardRole("SUPER_ADMIN");
+  const unreadMessages = await getUnreadPortalMessagesCount(user.id);
   const isDemoSuperAdmin = isDesignatedDemoSuperAdmin(user.email);
+  const items: DashboardNavItem[] = [
+    ...navItems.slice(0, 6),
+    {
+      href: "/platform/messages",
+      label: "My Messages",
+      icon: "messages",
+      group: "Oversight",
+      badgeCount: unreadMessages,
+    },
+    ...navItems.slice(6),
+  ];
 
   return (
     <DashboardShell
@@ -37,7 +50,7 @@ export default async function PlatformLayout({ children }: { children: ReactNode
       userName={user.name}
       userEmail={user.email}
       collegeName="All colleges"
-      navItems={navItems}
+      navItems={items}
       tone="ink"
     >
       {!user.emailVerified && isDemoSuperAdmin ? (

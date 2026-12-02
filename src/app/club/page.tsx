@@ -17,9 +17,11 @@ import { StatusBadge } from "@/components/dashboard/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { buttonStyles } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/states";
+import { PortalMessageComposer } from "@/features/dashboards/components/portal-message-composer";
 import { formatDateTime } from "@/lib/format";
 import { requireDashboardRole } from "@/server/auth/page-guard";
 import { getClubDashboard } from "@/server/dashboards/queries";
+import { getPortalMessageComposerOptions } from "@/services/portal-messages";
 
 export const metadata: Metadata = {
   title: "Club overview",
@@ -32,7 +34,10 @@ export default async function ClubOverviewPage({ searchParams }: { searchParams:
   const user = await requireDashboardRole("CLUB_ADMIN");
   const params = await searchParams;
   const clubId = typeof params.club === "string" ? params.club : undefined;
-  const data = await getClubDashboard(user, clubId);
+  const [data, composerOptions] = await Promise.all([
+    getClubDashboard(user, clubId),
+    getPortalMessageComposerOptions(user),
+  ]);
 
   if (!data.club) {
     return (
@@ -454,6 +459,18 @@ export default async function ClubOverviewPage({ searchParams }: { searchParams:
           </SectionCard>
         </aside>
       </div>
+
+      <SectionCard
+        title="Send Notice / Message / Query"
+        description="Notify registered event participants, message club members, or send a query to your College Admin."
+        action={
+          <Link href="/club/messages" className={buttonStyles({ variant: "ghost", size: "sm" })}>
+            My Messages
+          </Link>
+        }
+      >
+        <PortalMessageComposer role="CLUB_ADMIN" options={composerOptions} />
+      </SectionCard>
     </div>
   );
 }

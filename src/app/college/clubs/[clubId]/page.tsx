@@ -94,6 +94,37 @@ export default async function CollegeClubPage({ params }: { params: Promise<{ cl
           </SectionCard>
 
           <SectionCard
+            title="Supporting documents & media"
+            description="Files attached during club creation or revision, stored in secured object storage."
+          >
+            {club.attachments.length ? (
+              <ul className="divide-y divide-line">
+                {club.attachments.map((file) => (
+                  <li key={file.id} className="flex items-center justify-between gap-3 py-2.5">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-ink">{file.fileName}</p>
+                      <p className="text-[11px] text-muted">
+                        {file.mimeType} · {Math.max(1, Math.round(file.byteSize / 1024))} KB ·{" "}
+                        {formatDateTime(file.createdAt)}
+                      </p>
+                    </div>
+                    <a
+                      href={`/api/club-attachments/${file.id}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className={buttonStyles({ variant: "outline", size: "sm" })}
+                    >
+                      Open file
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted">No supporting documents were attached.</p>
+            )}
+          </SectionCard>
+
+          <SectionCard
             title="Membership"
             description="Active and inactive memberships for this club."
             bodyClassName="p-0 sm:p-0"

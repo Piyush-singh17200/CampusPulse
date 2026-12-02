@@ -4,7 +4,15 @@ import { useState } from "react";
 
 import { authClient } from "@/lib/auth-client";
 
-export function GoogleAuthButton({ configured }: { configured: boolean }) {
+export function GoogleAuthButton({
+  configured,
+  callbackURL = "/auth/redirect",
+  buttonLabel = "Continue with Google",
+}: {
+  configured: boolean;
+  callbackURL?: string;
+  buttonLabel?: string;
+}) {
   const [pending, setPending] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -23,8 +31,8 @@ export function GoogleAuthButton({ configured }: { configured: boolean }) {
     try {
       const response = await authClient.signIn.social({
         provider: "google",
-        callbackURL: "/auth/redirect",
-        newUserCallbackURL: "/auth/redirect",
+        callbackURL,
+        newUserCallbackURL: callbackURL,
         errorCallbackURL: "/login",
       });
 
@@ -80,7 +88,7 @@ export function GoogleAuthButton({ configured }: { configured: boolean }) {
             d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
           />
         </svg>
-        <span>{pending ? "Connecting to Google…" : "Continue with Google"}</span>
+        <span>{pending ? "Connecting to Google…" : buttonLabel}</span>
       </button>
     </div>
   );
@@ -89,13 +97,21 @@ export function GoogleAuthButton({ configured }: { configured: boolean }) {
 export function GoogleAuthSection({
   configured,
   dividerLabel,
+  callbackURL,
+  buttonLabel,
 }: {
   configured: boolean;
   dividerLabel: string;
+  callbackURL?: string;
+  buttonLabel?: string;
 }) {
   return (
     <>
-      <GoogleAuthButton configured={configured} />
+      <GoogleAuthButton
+        configured={configured}
+        callbackURL={callbackURL}
+        buttonLabel={buttonLabel}
+      />
 
       <div className="relative flex items-center py-0.5" aria-hidden="true">
         <div className="h-px flex-1 bg-line" />
