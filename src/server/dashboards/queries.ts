@@ -63,15 +63,30 @@ const eventCategories = (event: DashboardEvent) => event.categories.map((item) =
 export async function getStudentContext(actor: AuthenticatedActor): Promise<StudentContext> {
   assertStudentDashboard(actor);
 
+  const collegeId =
+    actor.collegeId ??
+    (
+      await prisma.college.findFirst({
+        where: { status: "ACTIVE", deletedAt: null },
+        orderBy: { createdAt: "asc" },
+        select: { id: true },
+      })
+    )?.id ??
+    null;
+
   const [profile, college, allInterests] = await Promise.all([
-    prisma.studentProfile.findUnique({
-      where: { userId_collegeId: { userId: actor.id, collegeId: actor.collegeId! } },
-      include: studentProfileInclude,
-    }),
-    prisma.college.findFirst({
-      where: { id: actor.collegeId!, deletedAt: null },
-      select: { id: true, name: true, shortName: true, timezone: true },
-    }),
+    collegeId
+      ? prisma.studentProfile.findUnique({
+          where: { userId_collegeId: { userId: actor.id, collegeId } },
+          include: studentProfileInclude,
+        })
+      : Promise.resolve(null),
+    collegeId
+      ? prisma.college.findFirst({
+          where: { id: collegeId, deletedAt: null },
+          select: { id: true, name: true, shortName: true, timezone: true },
+        })
+      : Promise.resolve(null),
     prisma.interest.findMany({
       where: { isActive: true },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
@@ -794,16 +809,20 @@ export type ClubSummary = Prisma.ClubGetPayload<{ select: typeof clubSummarySele
 export async function getClubWorkspace(actor: AuthenticatedActor, requestedClubId?: string) {
   assertClubDashboard(actor);
 
+  const isSuper = isSuperAdmin(actor);
   const ids = managedClubIds(actor);
 
   const clubs = await prisma.club.findMany({
-    where: {
-      collegeId: actor.collegeId!,
-      id: { in: ids },
-      deletedAt: null,
-    },
+    where: isSuper
+      ? { deletedAt: null }
+      : {
+          collegeId: actor.collegeId!,
+          id: { in: ids },
+          deletedAt: null,
+        },
     select: clubSummarySelect,
     orderBy: { name: "asc" },
+    ...(isSuper ? { take: 50 } : {}),
   });
 
   if (requestedClubId) {
@@ -907,7 +926,7 @@ export async function getClubEventFormOptions(actor: AuthenticatedActor) {
 
   const [categories, interests] = await Promise.all([
     prisma.category.findMany({
-      where: { collegeId: actor.collegeId!, isActive: true },
+      where: actor.collegeId ? { collegeId: actor.collegeId, isActive: true } : { isActive: true },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
       select: { id: true, name: true, slug: true },
     }),
@@ -1583,10 +1602,13 @@ export async function getClubSettings(actor: AuthenticatedActor, requestedClubId
 }
 
 export async function getCollegeContext(actor: AuthenticatedActor) {
-  const collegeId = assertCollegeDashboard(actor);
+  const assertedCollegeId = assertCollegeDashboard(actor);
 
   const college = await prisma.college.findFirst({
-    where: { id: collegeId, deletedAt: null },
+    where: assertedCollegeId
+      ? { id: assertedCollegeId, deletedAt: null }
+      : { status: "ACTIVE", deletedAt: null },
+    orderBy: { createdAt: "asc" },
     select: {
       id: true,
       name: true,

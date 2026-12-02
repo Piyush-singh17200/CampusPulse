@@ -24,7 +24,9 @@ export function QrScanner({
   const streamRef = useRef<MediaStream | null>(null);
   const animationRef = useRef<number | null>(null);
   const scanningRef = useRef(false);
+  const startingRef = useRef(false);
   const submittingRef = useRef(false);
+  const [starting, setStarting] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
@@ -46,7 +48,10 @@ export function QrScanner({
   }, []);
 
   useEffect(() => {
+    const handlePageHide = () => stopCamera();
+    window.addEventListener("pagehide", handlePageHide);
     return () => {
+      window.removeEventListener("pagehide", handlePageHide);
       stopCamera();
     };
   }, [stopCamera]);
@@ -85,24 +90,45 @@ export function QrScanner({
     [canScan, eventId, router],
   );
 
+  async function requestCameraStream(): Promise<MediaStream> {
+    try {
+      return await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode: { ideal: "environment" } },
+      });
+    } catch (error) {
+      const name = error instanceof DOMException ? error.name : "";
+      if (name === "OverconstrainedError" || name === "NotFoundError") {
+        // Fallback to any available webcam when rear/environment camera is unavailable.
+        return navigator.mediaDevices.getUserMedia({ audio: false, video: true });
+      }
+      throw error;
+    }
+  }
+
   async function startCamera() {
-    if (!canScan || scanning) {
+    if (!canScan || scanning || startingRef.current) {
       return;
     }
 
     setCameraError(null);
     setResult(null);
 
+    if (typeof window !== "undefined" && !window.isSecureContext) {
+      setCameraError("Camera access requires HTTPS or localhost. Use the manual code below.");
+      return;
+    }
+
     if (!navigator.mediaDevices?.getUserMedia) {
       setCameraError("This browser does not support camera access. Use the manual code below.");
       return;
     }
 
+    startingRef.current = true;
+    setStarting(true);
+
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: { facingMode: { ideal: "environment" } },
-      });
+      const stream = await requestCameraStream();
       streamRef.current = stream;
       const video = videoRef.current;
 
@@ -153,10 +179,17 @@ export function QrScanner({
         );
       } else if (name === "NotFoundError" || name === "OverconstrainedError") {
         setCameraError("No usable camera was found. Use the manual code below.");
+      } else if (name === "NotReadableError" || name === "AbortError") {
+        setCameraError(
+          "Camera is currently in use by another app or tab. Close it and retry, or use the manual code below.",
+        );
       } else {
         setCameraError("The camera could not start. Use the manual code below.");
       }
       stopCamera();
+    } finally {
+      startingRef.current = false;
+      setStarting(false);
     }
   }
 
@@ -190,10 +223,14 @@ export function QrScanner({
               variant="signal"
               size="md"
               onClick={startCamera}
-              disabled={!canScan || submitting}
+              disabled={!canScan || starting || submitting}
             >
-              <Camera aria-hidden="true" className="size-4" />
-              Start camera
+              {starting ? (
+                <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
+              ) : (
+                <Camera aria-hidden="true" className="size-4" />
+              )}
+              {starting ? "Starting camera…" : "Start camera"}
             </Button>
           )}
         </div>

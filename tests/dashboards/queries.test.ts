@@ -26,6 +26,7 @@ import {
   getCollegeAuditLogs,
   getCollegeClub,
   getCollegeClubs,
+  getCollegeContext,
   getCollegeDashboard,
   getCollegeEvent,
   getCollegeEvents,
@@ -178,6 +179,21 @@ describe("dashboard access helpers", () => {
     expect(() => assertClubDashboard(fixture.studentActor)).toThrow(ActorNotAuthorizedError);
     expect(() => assertCollegeDashboard(fixture.clubActor)).toThrow(ActorNotAuthorizedError);
     expect(() => assertPlatformDashboard(fixture.collegeActor)).toThrow(ActorNotAuthorizedError);
+
+    // SUPER_ADMIN can access all 4 portals.
+    expect(() => assertStudentDashboard(fixture.superActor)).not.toThrow();
+    expect(() => assertClubDashboard(fixture.superActor)).not.toThrow();
+    expect(() => assertCollegeDashboard(fixture.superActor)).not.toThrow();
+    expect(() => assertPlatformDashboard(fixture.superActor)).not.toThrow();
+    await expect(getCollegeContext(fixture.superActor)).resolves.toMatchObject({
+      status: "ACTIVE",
+    });
+    await expect(getClubWorkspace(fixture.superActor)).resolves.toMatchObject({
+      clubs: expect.any(Array),
+    });
+    await expect(getStudentContext(fixture.superActor)).resolves.toMatchObject({
+      college: expect.objectContaining({ id: expect.any(String) }),
+    });
   });
 
   it("requires an active president or officer membership for club dashboards", async () => {

@@ -23,14 +23,21 @@ const navItems: DashboardNavItem[] = [
 
 export default async function CollegeLayout({ children }: { children: ReactNode }) {
   const user = await requireDashboardRole("COLLEGE_ADMIN");
+  const items: DashboardNavItem[] =
+    user.role === "SUPER_ADMIN"
+      ? [
+          ...navItems,
+          { href: "/platform", label: "Platform admin", icon: "platform", group: "Governance" },
+        ]
+      : navItems;
 
   return (
     <DashboardShell
-      roleLabel="College administrator"
+      roleLabel={user.role === "SUPER_ADMIN" ? "Platform administrator" : "College administrator"}
       userName={user.name}
       userEmail={user.email}
-      collegeName={user.college?.shortName ?? user.college?.name ?? "Your college"}
-      navItems={navItems}
+      collegeName={user.college?.shortName ?? user.college?.name ?? "All colleges"}
+      navItems={items}
       tone="ink"
     >
       {children}

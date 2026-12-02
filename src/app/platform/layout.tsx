@@ -16,6 +16,9 @@ const navItems: DashboardNavItem[] = [
   { href: "/platform/analytics", label: "Analytics", icon: "analytics", group: "Network" },
   { href: "/platform/audit-logs", label: "Audit history", icon: "audit", group: "Governance" },
   { href: "/platform/settings", label: "Settings", icon: "settings", group: "Governance" },
+  { href: "/college", label: "College portal", icon: "college", group: "Portals" },
+  { href: "/club", label: "Club portal", icon: "clubs", group: "Portals" },
+  { href: "/student", label: "Student portal", icon: "discover", group: "Portals" },
 ];
 
 const DESIGNATED_DEMO_SUPER_ADMIN_EMAIL = "demo.super@campuspulse.example";

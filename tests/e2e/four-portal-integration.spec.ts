@@ -163,11 +163,18 @@ test("four-portal route audit, rejected-event resubmission, and cross-college is
       }
     }
 
-    // 2. Role authorization boundaries: Student cannot access /college, /club, or /platform.
+    // 2. Role authorization boundaries: Student cannot access /college, /club, or /platform;
+    //    SUPER_ADMIN can access all 4 portals (/platform, /college, /club, /student).
     for (const forbidden of ["/platform", "/college", "/club"]) {
       await student.page.goto(forbidden);
       expect(student.page.url()).not.toContain(forbidden);
       expect(student.page.url()).toMatch(/\/(student|unauthorized)/);
+    }
+
+    for (const portalPath of ["/platform", "/college", "/club", "/student"]) {
+      const res = await platform.page.goto(portalPath);
+      expect(res?.status(), `SUPER_ADMIN should access ${portalPath}`).toBe(200);
+      await expect(platform.page.locator("main h1").first()).toBeVisible();
     }
 
     // 3. Workflow 2: Club Admin creates & submits -> College Admin rejects -> Club edits & resubmits -> College approves.
