@@ -378,26 +378,19 @@ export async function logoutAction(): Promise<void> {
     return;
   }
 
-  const user = await getCurrentUser();
+  const [requestHeaders, user] = await Promise.all([headers(), getCurrentUser()]);
 
-  if (user) {
-    try {
-      await recordAuthAuditEvent({
-        userId: user.id,
-        collegeId: user.collegeId,
-        event: "LOGOUT",
-        email: user.email,
-      });
-    } catch {
-      // Logout must still complete if the audit write fails.
-    }
-  }
-
-  try {
-    await auth.api.signOut({ headers: await headers() });
-  } catch {
-    // The redirect still sends the user to a safe signed-out screen.
-  }
+  await Promise.allSettled([
+    user
+      ? recordAuthAuditEvent({
+          userId: user.id,
+          collegeId: user.collegeId,
+          event: "LOGOUT",
+          email: user.email,
+        })
+      : Promise.resolve(),
+    auth.api.signOut({ headers: requestHeaders }),
+  ]);
 
   revalidatePath("/", "layout");
   redirect("/login?loggedOut=1");

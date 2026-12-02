@@ -27,7 +27,7 @@ export async function loadActorContext(userId: string): Promise<AuthenticatedAct
         status: true,
         deletedAt: true,
         college: {
-          select: { status: true, deletedAt: true },
+          select: { name: true, shortName: true, status: true, deletedAt: true },
         },
         clubMemberships: {
           where: { status: "ACTIVE" },

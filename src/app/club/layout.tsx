@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 
 import { DashboardShell, type DashboardNavItem } from "@/components/dashboard/dashboard-shell";
-import { prisma } from "@/server/db/client";
 import { requireDashboardRole } from "@/server/auth/page-guard";
 
 export const metadata: Metadata = {
@@ -24,19 +23,13 @@ const navItems: DashboardNavItem[] = [
 
 export default async function ClubLayout({ children }: { children: ReactNode }) {
   const user = await requireDashboardRole("CLUB_ADMIN");
-  const college = user.collegeId
-    ? await prisma.college.findUnique({
-        where: { id: user.collegeId },
-        select: { name: true, shortName: true },
-      })
-    : null;
 
   return (
     <DashboardShell
       roleLabel="Club administrator"
       userName={user.name}
       userEmail={user.email}
-      collegeName={college?.shortName ?? college?.name ?? "Your campus"}
+      collegeName={user.college?.shortName ?? user.college?.name ?? "Your campus"}
       navItems={navItems}
       tone="signal"
     >

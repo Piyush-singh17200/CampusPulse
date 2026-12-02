@@ -143,6 +143,11 @@ export function DashboardShell({
   const pathname = usePathname();
   const router = useRouter();
   const [openAtPath, setOpenAtPath] = useState<string | null>(null);
+  const [pendingHrefAtPath, setPendingHrefAtPath] = useState<{
+    from: string;
+    href: string;
+  } | null>(null);
+  const pendingHref = pendingHrefAtPath?.from === pathname ? pendingHrefAtPath.href : null;
   const open = openAtPath === pathname;
   const mobilePanelRef = useRef<HTMLDivElement>(null);
   const mobileTriggerRef = useRef<HTMLButtonElement>(null);
@@ -240,7 +245,7 @@ export function DashboardShell({
     const onPoll = () => void checkSync(4_500);
     const onResume = () => void checkSync(1_000);
 
-    void checkSync(0);
+    const initTimer = window.setTimeout(() => void checkSync(0), 1_500);
     const interval = window.setInterval(onPoll, 5_000);
     document.addEventListener("visibilitychange", onResume);
     window.addEventListener("focus", onResume);
@@ -254,6 +259,7 @@ export function DashboardShell({
 
     return () => {
       cancelled = true;
+      window.clearTimeout(initTimer);
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", onResume);
       window.removeEventListener("focus", onResume);
@@ -343,6 +349,7 @@ export function DashboardShell({
           {navItems.map((item, index) => {
             const Icon = icons[item.icon];
             const active = isActive(pathname, item);
+            const navigating = pendingHref === item.href && !active;
             const showGroup = Boolean(item.group && item.group !== navItems[index - 1]?.group);
 
             return (
@@ -358,10 +365,19 @@ export function DashboardShell({
                 <li>
                   <Link
                     href={item.href}
+                    onClick={() => {
+                      if (!active) {
+                        setPendingHrefAtPath({ from: pathname, href: item.href });
+                      }
+                    }}
                     aria-current={active ? "page" : undefined}
                     className={cn(
                       "group relative flex items-center gap-3 rounded-md px-3 py-2.5 text-[13px] font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest",
-                      active ? activeTone : "text-ink-soft hover:bg-paper-dim/80 hover:text-ink",
+                      active
+                        ? activeTone
+                        : navigating
+                          ? "bg-paper-dim text-ink"
+                          : "text-ink-soft hover:bg-paper-dim/80 hover:text-ink",
                     )}
                   >
                     {active ? (
@@ -370,13 +386,20 @@ export function DashboardShell({
                         className="absolute -left-3 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-signal"
                       />
                     ) : null}
-                    <Icon
-                      aria-hidden="true"
-                      className={cn(
-                        "size-4 shrink-0 transition-colors",
-                        active ? activeIconTone : "text-muted group-hover:text-forest",
-                      )}
-                    />
+                    {navigating ? (
+                      <LoaderCircle
+                        aria-hidden="true"
+                        className="size-4 shrink-0 animate-spin text-forest"
+                      />
+                    ) : (
+                      <Icon
+                        aria-hidden="true"
+                        className={cn(
+                          "size-4 shrink-0 transition-colors",
+                          active ? activeIconTone : "text-muted group-hover:text-forest",
+                        )}
+                      />
+                    )}
                     <span className="truncate">{item.label}</span>
                   </Link>
                 </li>

@@ -25,6 +25,10 @@ export type AuthenticatedActor = {
   deletedAt: Date | null;
   clubMemberships: ActorMembership[];
   emailVerified: boolean;
+  college?: {
+    name: string;
+    shortName: string | null;
+  } | null;
 };
 
 export type AuthenticatedUser = AuthenticatedActor & {
