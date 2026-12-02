@@ -843,4 +843,37 @@ describe("Google OAuth authentication and security boundaries", () => {
     const passwordSignIn = await signInWithPassword(user.email, "CampusPulse!2026");
     expect(passwordSignIn.status).toBe(200);
   });
+
+  it("provisions allowlisted SUPER_ADMIN_EMAILS as SUPER_ADMIN with strict /platform isolation", async () => {
+    vi.stubEnv("SUPER_ADMIN_EMAILS", "founder@campuspulse.test, ops@campuspulse.test");
+    await createCollege({ primaryDomain: "campuspulse.test" });
+    const authInstance = createGoogleAuth();
+
+    const { callbackResponse } = await runGoogleOAuthFlow(authInstance, {
+      sub: "google-sub-super-admin",
+      email: "founder@campuspulse.test",
+      name: "Platform Founder",
+    });
+
+    expect(callbackResponse.status).toBe(302);
+    expect(callbackResponse.headers.get("location")).toBe("/auth/redirect");
+
+    const createdUser = await prisma.user.findUniqueOrThrow({
+      where: { email: "founder@campuspulse.test" },
+      include: { accounts: true, studentProfile: true },
+    });
+    expect(createdUser.role).toBe("SUPER_ADMIN");
+    expect(createdUser.collegeId).toBeNull();
+    expect(createdUser.studentProfile).toBeNull();
+    expect(createdUser.emailVerified).toBe(true);
+    expect(createdUser.accounts[0]?.providerId).toBe("google");
+
+    const actor = await loadActorContext(createdUser.id);
+    expect(actor).not.toBeNull();
+    expect(resolvePostAuthRedirectPath(actor!)).toBe("/platform");
+    expect(() => assertPlatformDashboard(actor!)).not.toThrow();
+    expect(() => assertCollegeDashboard(actor!)).toThrow(ActorNotAuthorizedError);
+    expect(() => assertClubDashboard(actor!)).toThrow(ActorNotAuthorizedError);
+    expect(() => assertStudentDashboard(actor!)).toThrow(ActorNotAuthorizedError);
+  });
 });

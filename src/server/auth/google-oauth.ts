@@ -95,6 +95,20 @@ function extractEmailDomain(email: string): string | null {
   return domain.includes(".") ? domain : null;
 }
 
+function isAllowlistedSuperAdminEmail(email: string): boolean {
+  const raw = process.env.SUPER_ADMIN_EMAILS ?? env.SUPER_ADMIN_EMAILS ?? "";
+  if (!raw) {
+    return false;
+  }
+
+  const normalized = normalizeEmail(email);
+  return raw
+    .split(",")
+    .map((entry) => normalizeEmail(entry))
+    .filter(Boolean)
+    .includes(normalized);
+}
+
 export async function resolveCollegeIdByEmailDomain(email: string): Promise<string | null> {
   const domain = extractEmailDomain(email);
   if (!domain) {
@@ -219,7 +233,7 @@ export async function validateGoogleUserInfo(
     }
 
     const matchedCollegeId = await resolveCollegeIdByEmailDomain(email);
-    if (matchedCollegeId) {
+    if (matchedCollegeId || isAllowlistedSuperAdminEmail(email)) {
       return;
     }
 
@@ -320,7 +334,9 @@ export async function prepareGoogleUserBeforeCreate(
 ): Promise<{ data: Partial<User> & Record<string, unknown> }> {
   const email = normalizeEmail(user.email);
   const emailVerified = user.emailVerified === true;
-  const collegeId = emailVerified ? await resolveCollegeIdByEmailDomain(email) : null;
+  const allowlistedSuperAdmin = emailVerified && isAllowlistedSuperAdminEmail(email);
+  const collegeId =
+    emailVerified && !allowlistedSuperAdmin ? await resolveCollegeIdByEmailDomain(email) : null;
 
   return {
     data: {
@@ -328,7 +344,7 @@ export async function prepareGoogleUserBeforeCreate(
       email,
       image: sanitizeGoogleImage(user.image),
       emailVerified,
-      role: "STUDENT",
+      role: allowlistedSuperAdmin ? "SUPER_ADMIN" : "STUDENT",
       status: "ACTIVE",
       collegeId,
     },
@@ -344,8 +360,9 @@ export async function finalizeGoogleUserAfterCreate(
   context: GenericEndpointContext | null,
 ): Promise<void> {
   const collegeId = typeof user.collegeId === "string" ? user.collegeId : null;
+  const assignedRole = user.role === "SUPER_ADMIN" ? "SUPER_ADMIN" : "STUDENT";
 
-  if (collegeId) {
+  if (assignedRole === "STUDENT" && collegeId) {
     await prisma.studentProfile.upsert({
       where: {
         userId_collegeId: {
@@ -373,7 +390,7 @@ export async function finalizeGoogleUserAfterCreate(
       userAgent: sanitizeUserAgent(userAgent ?? null) ?? undefined,
       metadata: {
         provider: "google",
-        role: "STUDENT",
+        role: assignedRole,
         domainMatched: Boolean(collegeId),
       },
     });

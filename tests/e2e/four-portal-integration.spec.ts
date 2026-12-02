@@ -105,6 +105,9 @@ test("four-portal route audit, rejected-event resubmission, and cross-college is
         routes: [
           "/platform",
           "/platform/colleges",
+          "/platform/admins",
+          "/platform/clubs",
+          "/platform/students",
           "/platform/users",
           "/platform/analytics",
           "/platform/audit-logs",
@@ -164,16 +167,16 @@ test("four-portal route audit, rejected-event resubmission, and cross-college is
     }
 
     // 2. Role authorization boundaries: Student cannot access /college, /club, or /platform;
-    //    SUPER_ADMIN can access all 4 portals (/platform, /college, /club, /student).
+    //    SUPER_ADMIN is strictly isolated to /platform/* and redirects from /college, /club, /student.
     for (const forbidden of ["/platform", "/college", "/club"]) {
       await student.page.goto(forbidden);
       expect(student.page.url()).not.toContain(forbidden);
       expect(student.page.url()).toMatch(/\/(student|unauthorized)/);
     }
 
-    for (const portalPath of ["/platform", "/college", "/club", "/student"]) {
-      const res = await platform.page.goto(portalPath);
-      expect(res?.status(), `SUPER_ADMIN should access ${portalPath}`).toBe(200);
+    for (const portalPath of ["/college", "/club", "/student"]) {
+      await platform.page.goto(portalPath);
+      expect(platform.page.url()).toContain("/platform");
       await expect(platform.page.locator("main h1").first()).toBeVisible();
     }
 

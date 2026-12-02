@@ -38,6 +38,7 @@ import { saveEvent, unsaveEvent } from "@/services/saved-events";
 import { updateStudentProfile } from "@/services/student-profile";
 import { changeUserStatus } from "@/services/user-status";
 import { changeUserRole } from "@/services/users";
+import { sendPlatformDirectNotification } from "@/services/platform-oversight";
 import type { DashboardActionState } from "@/features/dashboards/types";
 
 function field(formData: FormData, key: string): string {
@@ -952,6 +953,32 @@ export async function createCollegeAction(
     revalidatePath("/platform");
     revalidatePath("/platform/colleges");
     return success(`College "${college.name}" created successfully.`);
+  } catch (error) {
+    return errorState(error);
+  }
+}
+
+export async function sendPlatformNotificationAction(
+  _previous: DashboardActionState,
+  formData: FormData,
+): Promise<DashboardActionState> {
+  try {
+    const user = await limitedActor(RATE_LIMITS.adminWriteUser);
+    const { sentCount } = await sendPlatformDirectNotification(user, {
+      targetType: field(formData, "targetType"),
+      targetUserId: nullableField(formData, "targetUserId") ?? undefined,
+      targetCollegeId: nullableField(formData, "targetCollegeId") ?? undefined,
+      targetClubId: nullableField(formData, "targetClubId") ?? undefined,
+      title: field(formData, "title"),
+      body: field(formData, "body"),
+    });
+    revalidatePath("/platform/students");
+    revalidatePath("/platform/clubs");
+    revalidatePath("/platform/admins");
+    revalidatePath("/platform/audit-logs");
+    return success(
+      `Notification delivered to ${sentCount} recipient${sentCount === 1 ? "" : "s"}.`,
+    );
   } catch (error) {
     return errorState(error);
   }

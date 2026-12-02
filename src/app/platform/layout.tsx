@@ -12,13 +12,13 @@ export const metadata: Metadata = {
 const navItems: DashboardNavItem[] = [
   { href: "/platform", label: "Overview", icon: "platform", exact: true, group: "Network" },
   { href: "/platform/colleges", label: "Colleges", icon: "college", group: "Network" },
-  { href: "/platform/users", label: "Users", icon: "users", group: "Network" },
+  { href: "/platform/admins", label: "College admins", icon: "users", group: "Oversight" },
+  { href: "/platform/clubs", label: "Clubs", icon: "clubs", group: "Oversight" },
+  { href: "/platform/students", label: "Students", icon: "profile", group: "Oversight" },
+  { href: "/platform/users", label: "All users", icon: "users", group: "Network" },
   { href: "/platform/analytics", label: "Analytics", icon: "analytics", group: "Network" },
   { href: "/platform/audit-logs", label: "Audit history", icon: "audit", group: "Governance" },
   { href: "/platform/settings", label: "Settings", icon: "settings", group: "Governance" },
-  { href: "/college", label: "College portal", icon: "college", group: "Portals" },
-  { href: "/club", label: "Club portal", icon: "clubs", group: "Portals" },
-  { href: "/student", label: "Student portal", icon: "discover", group: "Portals" },
 ];
 
 const DESIGNATED_DEMO_SUPER_ADMIN_EMAIL = "demo.super@campuspulse.example";

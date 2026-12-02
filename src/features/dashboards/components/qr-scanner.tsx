@@ -107,7 +107,7 @@ export function QrScanner({
   }
 
   async function startCamera() {
-    if (!canScan || scanning || startingRef.current) {
+    if (scanning || startingRef.current) {
       return;
     }
 
@@ -223,7 +223,7 @@ export function QrScanner({
               variant="signal"
               size="md"
               onClick={startCamera}
-              disabled={!canScan || starting || submitting}
+              disabled={starting || submitting}
             >
               {starting ? (
                 <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
@@ -249,7 +249,7 @@ export function QrScanner({
               <p className="text-xs leading-5">
                 {canScan
                   ? "The camera preview appears here after you start scanning."
-                  : "Check-in is not open for this event right now."}
+                  : "Check-in window is currently closed. You can start the camera to test preview, and check-ins will be recorded once the window opens."}
               </p>
             </div>
           ) : null}

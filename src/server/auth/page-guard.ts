@@ -33,11 +33,11 @@ export async function requireDashboardRole(role: UserRole) {
     redirect(hasSession ? "/account-disabled" : "/login");
   }
 
-  if (user.role !== role && user.role !== "SUPER_ADMIN") {
+  if (user.role !== role) {
     redirect(dashboardPathForRole(user.role));
   }
 
-  if (user.role !== "SUPER_ADMIN" && !user.collegeId) {
+  if (role !== "SUPER_ADMIN" && !user.collegeId) {
     redirect("/unauthorized");
   }
 

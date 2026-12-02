@@ -13,7 +13,7 @@ export type DashboardRole = Extract<
 export function assertDashboardRole(actor: AuthenticatedActor, role: DashboardRole): void {
   assertActorActive(actor);
 
-  if (actor.role !== role && !isSuperAdmin(actor)) {
+  if (actor.role !== role) {
     throw new ActorNotAuthorizedError(`A ${role.toLowerCase()} dashboard is required.`);
   }
 }
@@ -21,17 +21,13 @@ export function assertDashboardRole(actor: AuthenticatedActor, role: DashboardRo
 export function assertStudentDashboard(actor: AuthenticatedActor): void {
   assertDashboardRole(actor, "STUDENT");
 
-  if (!isSuperAdmin(actor) && !actor.collegeId) {
+  if (!actor.collegeId) {
     throw new ActorNotAuthorizedError("A student college context is required.");
   }
 }
 
 export function assertClubDashboard(actor: AuthenticatedActor): void {
   assertDashboardRole(actor, "CLUB_ADMIN");
-
-  if (isSuperAdmin(actor)) {
-    return;
-  }
 
   if (!actor.collegeId) {
     throw new ActorNotAuthorizedError("A club administrator college context is required.");
@@ -50,10 +46,6 @@ export function assertClubDashboard(actor: AuthenticatedActor): void {
 
 export function assertCollegeDashboard(actor: AuthenticatedActor): string {
   assertDashboardRole(actor, "COLLEGE_ADMIN");
-
-  if (isSuperAdmin(actor)) {
-    return actor.collegeId ?? "";
-  }
 
   if (!actor.collegeId) {
     throw new ActorNotAuthorizedError("A college administrator college context is required.");

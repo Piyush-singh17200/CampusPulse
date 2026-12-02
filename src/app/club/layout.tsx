@@ -23,21 +23,14 @@ const navItems: DashboardNavItem[] = [
 
 export default async function ClubLayout({ children }: { children: ReactNode }) {
   const user = await requireDashboardRole("CLUB_ADMIN");
-  const items: DashboardNavItem[] =
-    user.role === "SUPER_ADMIN"
-      ? [
-          ...navItems,
-          { href: "/platform", label: "Platform admin", icon: "platform", group: "Governance" },
-        ]
-      : navItems;
 
   return (
     <DashboardShell
-      roleLabel={user.role === "SUPER_ADMIN" ? "Platform administrator" : "Club administrator"}
+      roleLabel="Club administrator"
       userName={user.name}
       userEmail={user.email}
-      collegeName={user.college?.shortName ?? user.college?.name ?? "All colleges"}
-      navItems={items}
+      collegeName={user.college?.shortName ?? user.college?.name ?? "Your campus"}
+      navItems={navItems}
       tone="signal"
     >
       {children}
