@@ -242,11 +242,11 @@ export function DashboardShell({
       }
     };
 
-    const onPoll = () => void checkSync(4_500);
-    const onResume = () => void checkSync(1_000);
+    const onPoll = () => void checkSync(2_200);
+    const onResume = () => void checkSync(750);
 
     const initTimer = window.setTimeout(() => void checkSync(0), 1_500);
-    const interval = window.setInterval(onPoll, 5_000);
+    const interval = window.setInterval(onPoll, 2_500);
     document.addEventListener("visibilitychange", onResume);
     window.addEventListener("focus", onResume);
     window.addEventListener("online", onResume);
@@ -254,7 +254,7 @@ export function DashboardShell({
     let channel: BroadcastChannel | null = null;
     if (typeof BroadcastChannel !== "undefined") {
       channel = new BroadcastChannel("campuspulse-portal-sync");
-      channel.onmessage = () => void checkSync(750);
+      channel.onmessage = () => void checkSync(150);
     }
 
     return () => {

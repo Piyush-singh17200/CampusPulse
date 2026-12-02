@@ -34,7 +34,7 @@ export function buttonStyles({
   className?: string;
 } = {}) {
   return cn(
-    "inline-flex shrink-0 items-center justify-center gap-2 rounded-md font-semibold tracking-[-0.01em] transition-[background-color,border-color,color,transform] duration-200 disabled:pointer-events-none disabled:opacity-45",
+    "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-md font-semibold tracking-[-0.01em] transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45",
     variantClasses[variant],
     sizeClasses[size],
     className,

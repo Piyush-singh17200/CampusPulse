@@ -6,6 +6,7 @@ import type { ComponentProps, ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/cn";
+import { notifyPortalSync } from "@/lib/portal-sync";
 import {
   initialDashboardActionState,
   type DashboardActionState,
@@ -66,7 +67,16 @@ export function ActionForm({
   showMessage?: boolean;
   disabled?: boolean;
 }) {
-  const [state, formAction, pending] = useActionState(action, initialDashboardActionState);
+  const [state, formAction, pending] = useActionState(
+    async (prev: DashboardActionState, formData: FormData) => {
+      const result = await action(prev, formData);
+      if (result.status === "success") {
+        notifyPortalSync();
+      }
+      return result;
+    },
+    initialDashboardActionState,
+  );
 
   return (
     <form action={formAction} className={cn("space-y-2", className)}>
@@ -106,7 +116,16 @@ export function ReasonActionForm({
   size?: ActionSize;
   required?: boolean;
 }) {
-  const [state, formAction, pending] = useActionState(action, initialDashboardActionState);
+  const [state, formAction, pending] = useActionState(
+    async (prev: DashboardActionState, formData: FormData) => {
+      const result = await action(prev, formData);
+      if (result.status === "success") {
+        notifyPortalSync();
+      }
+      return result;
+    },
+    initialDashboardActionState,
+  );
 
   return (
     <form action={formAction} className="space-y-3">
@@ -159,7 +178,16 @@ export function SelectActionForm({
   size?: ActionSize;
   disabled?: boolean;
 }) {
-  const [state, formAction, pending] = useActionState(action, initialDashboardActionState);
+  const [state, formAction, pending] = useActionState(
+    async (prev: DashboardActionState, formData: FormData) => {
+      const result = await action(prev, formData);
+      if (result.status === "success") {
+        notifyPortalSync();
+      }
+      return result;
+    },
+    initialDashboardActionState,
+  );
 
   return (
     <form action={formAction} className="flex flex-wrap items-end gap-2">
