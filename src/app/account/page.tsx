@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowUpRight, Bell, KeyRound, Monitor, Shield, UserRound } from "lucide-react";
 
+import { isGoogleOAuthConfigured } from "@/config/env";
 import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { ActiveSessionsCard } from "@/features/auth/components/active-sessions-card";
 import { ChangePasswordForm } from "@/features/auth/components/change-password-form";
+import { LinkGoogleButton } from "@/features/auth/components/link-google-button";
 import { NotificationPreferenceForm } from "@/features/dashboards/components/notification-preference-form";
 import { dashboardPathForRole } from "@/lib/roles";
 import { prisma } from "@/server/db/client";
@@ -184,6 +186,18 @@ export default async function AccountPage() {
                 encryption.
                 {hasGoogleAccount ? " Google sign-in is also linked to this account." : ""}
               </p>
+              {!hasGoogleAccount && isGoogleOAuthConfigured() ? (
+                <div className="mt-4 rounded-lg border border-line bg-paper-dim/50 p-3.5">
+                  <p className="text-xs font-semibold text-ink">Link Google Sign-In</p>
+                  <p className="mt-1 text-xs leading-5 text-muted">
+                    Connect your verified Google account ({user.email}) so you can sign in with
+                    either Google or your password.
+                  </p>
+                  <div className="mt-3">
+                    <LinkGoogleButton />
+                  </div>
+                </div>
+              ) : null}
               <div className="mt-5">
                 <ChangePasswordForm />
               </div>

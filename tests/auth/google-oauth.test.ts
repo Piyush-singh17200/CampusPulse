@@ -456,63 +456,163 @@ describe("Google OAuth authentication and security boundaries", () => {
     }
   });
 
-  it("links verified Google login to an existing unverified email/password account without duplicates", async () => {
+  it("blocks pre-account hijacking of unverified local accounts and supports explicit authenticated linking", async () => {
     const college = await createCollege();
+    const victimEmail = "victim.gmail.user@gmail.com";
     const registered = await registerStudent({
       name: "Local Password Student",
-      email: "existing.gmail.user@gmail.com",
+      email: victimEmail,
       password: "CampusPulse!2026",
       collegeId: college.id,
     });
 
     const authInstance = createGoogleAuth();
-    const { callbackResponse } = await runGoogleOAuthFlow(authInstance, {
-      sub: "google-sub-existing-local",
-      email: "EXISTING.GMAIL.USER@gmail.com",
+
+    // 1. Pre-hijacking attack: implicit Google sign-in must NOT link to an unverified local account.
+    const implicitAttempt = await runGoogleOAuthFlow(authInstance, {
+      sub: "google-sub-victim",
+      email: victimEmail.toUpperCase(),
       emailVerified: true,
-      name: "Different Google Name",
     });
 
-    expect(callbackResponse.status).toBe(302);
-    expect(callbackResponse.headers.get("location")).toBe("/auth/redirect");
+    expect(implicitAttempt.callbackResponse.status).toBe(302);
+    expect(implicitAttempt.callbackResponse.headers.get("location")).toContain(
+      "error=account_not_linked",
+    );
+    expect(await prisma.user.count({ where: { email: victimEmail } })).toBe(1);
+    expect(
+      await prisma.account.count({ where: { userId: registered.user.id, providerId: "google" } }),
+    ).toBe(0);
+    expect(await prisma.session.count({ where: { userId: registered.user.id } })).toBe(0);
 
-    expect(await prisma.user.count({ where: { email: registered.user.email } })).toBe(1);
-    const updatedUser = await prisma.user.findUniqueOrThrow({
+    // 2. Legitimate explicit linking: user signs in with password, then calls /api/auth/link-social.
+    const passwordSignIn = await signInWithPassword(victimEmail, "CampusPulse!2026");
+    expect(passwordSignIn.status).toBe(200);
+    const sessionCookie = cookiePairsFromResponse(passwordSignIn);
+    expect(sessionCookie).toBeTruthy();
+
+    mockGoogleOAuthEndpoints({
+      sub: "google-sub-victim",
+      email: victimEmail,
+      emailVerified: true,
+      name: "Legitimate Google Name",
+    });
+
+    const linkInit = await authInstance.handler(
+      new Request(`${APP_ORIGIN}/api/auth/link-social`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: APP_ORIGIN,
+          cookie: sessionCookie,
+        },
+        body: JSON.stringify({
+          provider: "google",
+          callbackURL: "/account",
+          errorCallbackURL: "/account?error=link_failed",
+        }),
+      }),
+    );
+    expect(linkInit.status).toBe(200);
+    const linkPayload = (await linkInit.json()) as { url?: string };
+    expect(linkPayload.url).toBeTruthy();
+
+    const linkAuthUrl = new URL(linkPayload.url!);
+    const linkState = linkAuthUrl.searchParams.get("state") ?? "";
+    const linkCallbackUrl = new URL(`${APP_ORIGIN}/api/auth/callback/google`);
+    linkCallbackUrl.searchParams.set("state", linkState);
+    linkCallbackUrl.searchParams.set("code", "valid-link-code");
+
+    const linkCookies = [sessionCookie, cookiePairsFromResponse(linkInit)]
+      .filter(Boolean)
+      .join("; ");
+    const linkCallbackRes = await authInstance.handler(
+      new Request(linkCallbackUrl.toString(), {
+        method: "GET",
+        headers: { cookie: linkCookies },
+      }),
+    );
+    expect(linkCallbackRes.status).toBe(302);
+    expect(linkCallbackRes.headers.get("location")).toBe("/account");
+
+    expect(await prisma.user.count({ where: { email: victimEmail } })).toBe(1);
+    const linkedUser = await prisma.user.findUniqueOrThrow({
       where: { id: registered.user.id },
       include: { accounts: true },
     });
-    expect(updatedUser.name).toBe("Local Password Student");
-    expect(updatedUser.role).toBe("STUDENT");
-    expect(updatedUser.collegeId).toBe(college.id);
-    expect(updatedUser.emailVerified).toBe(true);
+    expect(linkedUser.role).toBe("STUDENT");
+    expect(linkedUser.collegeId).toBe(college.id);
     expect(
-      updatedUser.accounts.filter((acc) => acc.providerId === "google").map((acc) => acc.accountId),
-    ).toEqual(["google-sub-existing-local"]);
+      linkedUser.accounts.filter((acc) => acc.providerId === "google").map((acc) => acc.accountId),
+    ).toEqual(["google-sub-victim"]);
 
-    const cookie = cookiePairsFromResponse(callbackResponse);
-    const session = await authInstance.api.getSession({
-      headers: new Headers({ cookie }),
-      query: { disableCookieCache: true },
-    });
-    expect(session?.user.id).toBe(registered.user.id);
-
-    // Password sign-in still works on the same account.
-    const passwordSignIn = await signInWithPassword(registered.user.email, "CampusPulse!2026");
-    expect(passwordSignIn.status).toBe(200);
-
-    // A different Google subject claiming the same email must be rejected.
-    const mismatchResult = await runGoogleOAuthFlow(authInstance, {
-      sub: "google-sub-different-owner",
-      email: registered.user.email,
+    // 3. Subsequent Google sign-in succeeds directly on the same user ID.
+    const googleSignIn = await runGoogleOAuthFlow(authInstance, {
+      sub: "google-sub-victim",
+      email: victimEmail,
       emailVerified: true,
     });
-    expect(mismatchResult.callbackResponse.status).toBe(302);
-    expect(mismatchResult.callbackResponse.headers.get("location")).toContain(
-      "error=account_not_linked",
+    expect(googleSignIn.callbackResponse.status).toBe(302);
+    expect(googleSignIn.callbackResponse.headers.get("location")).toBe("/auth/redirect");
+    const googleCookie = cookiePairsFromResponse(googleSignIn.callbackResponse);
+    const googleSession = await authInstance.api.getSession({
+      headers: new Headers({ cookie: googleCookie }),
+      query: { disableCookieCache: true },
+    });
+    expect(googleSession?.user.id).toBe(registered.user.id);
+
+    // 4. Another user cannot link a Google sub already owned by victim.
+    const otherUser = await registerStudent({
+      name: "Other Student",
+      email: "other.student@gmail.com",
+      password: "CampusPulse!2026",
+      collegeId: college.id,
+    });
+    const otherSignIn = await signInWithPassword(otherUser.user.email, "CampusPulse!2026");
+    const otherSessionCookie = cookiePairsFromResponse(otherSignIn);
+
+    mockGoogleOAuthEndpoints({
+      sub: "google-sub-victim",
+      email: victimEmail,
+      emailVerified: true,
+    });
+    const hijackInit = await authInstance.handler(
+      new Request(`${APP_ORIGIN}/api/auth/link-social`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: APP_ORIGIN,
+          cookie: otherSessionCookie,
+        },
+        body: JSON.stringify({
+          provider: "google",
+          callbackURL: "/account",
+          errorCallbackURL: "/account?error=link_failed",
+        }),
+      }),
     );
+    expect(hijackInit.status).toBe(200);
+    const hijackState = new URL(
+      ((await hijackInit.json()) as { url: string }).url,
+    ).searchParams.get("state");
+    const hijackCb = new URL(`${APP_ORIGIN}/api/auth/callback/google`);
+    hijackCb.searchParams.set("state", hijackState ?? "");
+    hijackCb.searchParams.set("code", "valid-hijack-code");
+    const hijackRes = await authInstance.handler(
+      new Request(hijackCb.toString(), {
+        method: "GET",
+        headers: {
+          cookie: [otherSessionCookie, cookiePairsFromResponse(hijackInit)]
+            .filter(Boolean)
+            .join("; "),
+        },
+      }),
+    );
+    expect(hijackRes.status).toBe(302);
+    expect(hijackRes.headers.get("location")).toContain("error=");
     expect(
-      await prisma.account.count({ where: { userId: registered.user.id, providerId: "google" } }),
-    ).toBe(1);
+      await prisma.account.count({ where: { userId: otherUser.user.id, providerId: "google" } }),
+    ).toBe(0);
   });
 
   it("blocks Google sign-in for disabled accounts and suspended college tenants", async () => {

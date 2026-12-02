@@ -147,20 +147,24 @@ export function DashboardShell({
   const mobilePanelRef = useRef<HTMLDivElement>(null);
   const mobileTriggerRef = useRef<HTMLButtonElement>(null);
   const lastRefreshRef = useRef(0);
+  const lastSyncVersionRef = useRef<string | null>(null);
 
   const closeMobileNav = () => {
     setOpenAtPath(null);
     requestAnimationFrame(() => mobileTriggerRef.current?.focus());
   };
 
-  // Authenticated dashboards keep their server-rendered data fresh across
-  // portals without a websocket layer. Polling runs every 20s when idle, and
-  // tab focus/visibility or network recovery triggers an immediate refresh
-  // (debounced to 2s) while skipping when a dialog is open or the user is typing.
+  // Authenticated dashboards synchronize across users, browsers, and devices via
+  // a lightweight database-backed cursor endpoint (/api/portal/sync) polled every
+  // 5s, plus immediate checks on focus, visibilitychange, online recovery, and
+  // same-origin BroadcastChannel events. router.refresh() only runs when the
+  // server state version advances and no modal/form input is active.
   useEffect(() => {
     lastRefreshRef.current = Date.now();
+    let cancelled = false;
+    let inFlight = false;
 
-    const canRefreshNow = () => {
+    const canMutateUiNow = () => {
       if (document.visibilityState !== "visible" || !navigator.onLine) {
         return false;
       }
@@ -180,8 +184,8 @@ export function DashboardShell({
       return true;
     };
 
-    const triggerRefresh = (minElapsedMs: number) => {
-      if (!canRefreshNow()) {
+    const checkSync = async (minElapsedMs: number) => {
+      if (cancelled || inFlight || !canMutateUiNow()) {
         return;
       }
 
@@ -189,14 +193,55 @@ export function DashboardShell({
         return;
       }
 
+      inFlight = true;
       lastRefreshRef.current = Date.now();
-      router.refresh();
+
+      try {
+        const res = await fetch("/api/portal/sync", {
+          method: "GET",
+          cache: "no-store",
+          credentials: "same-origin",
+        });
+
+        if (cancelled) {
+          return;
+        }
+
+        if (res.status === 401) {
+          router.refresh();
+          return;
+        }
+
+        if (!res.ok) {
+          return;
+        }
+
+        const payload = (await res.json()) as { version?: string };
+        if (typeof payload.version !== "string") {
+          return;
+        }
+
+        if (lastSyncVersionRef.current === null) {
+          lastSyncVersionRef.current = payload.version;
+          return;
+        }
+
+        if (payload.version !== lastSyncVersionRef.current && canMutateUiNow()) {
+          lastSyncVersionRef.current = payload.version;
+          router.refresh();
+        }
+      } catch {
+        // Network disconnection/suspension is retried cleanly on next poll or online event.
+      } finally {
+        inFlight = false;
+      }
     };
 
-    const onPoll = () => triggerRefresh(20_000);
-    const onResume = () => triggerRefresh(2_000);
+    const onPoll = () => void checkSync(4_500);
+    const onResume = () => void checkSync(1_000);
 
-    const interval = window.setInterval(onPoll, 20_000);
+    void checkSync(0);
+    const interval = window.setInterval(onPoll, 5_000);
     document.addEventListener("visibilitychange", onResume);
     window.addEventListener("focus", onResume);
     window.addEventListener("online", onResume);
@@ -204,10 +249,11 @@ export function DashboardShell({
     let channel: BroadcastChannel | null = null;
     if (typeof BroadcastChannel !== "undefined") {
       channel = new BroadcastChannel("campuspulse-portal-sync");
-      channel.onmessage = () => triggerRefresh(1_500);
+      channel.onmessage = () => void checkSync(750);
     }
 
     return () => {
+      cancelled = true;
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", onResume);
       window.removeEventListener("focus", onResume);

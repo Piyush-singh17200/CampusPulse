@@ -1,37 +1,28 @@
-# Google OAuth Investigation & Resolution Report
+# Google OAuth Investigation & Security Remediation Report
 
-## 1. Symptom
+## 1. Symptom & Security Review
 
-Signing in with Google using a Gmail address that already had a CampusPulse account displayed:
-`"An account with this email already exists, but its email is not yet verified for automatic Google sign-in. Sign in with your email and password instead."` (mapped from `?error=account_not_linked` in `src/app/(auth)/login/page.tsx`).
+Previously, signing in with Google using a Gmail address that already had an unverified local email/password account displayed `"An account with this email already exists, but its email is not yet verified for automatic Google sign-in..."` (`?error=account_not_linked`).
 
-## 2. Root Cause Analysis
+During the security gate review, relaxing `requireLocalEmailVerified` to `false` was identified as a **pre-account hijacking risk**: if an attacker registers `victim@gmail.com` with a password (`emailVerified: false`, since `EMAIL_ENABLED=false`) and the victim later signs in with Google, implicit linking would bind the victim's Google identity to the attacker's password-accessible account.
 
-Inspected `node_modules/better-auth/dist/oauth2/link-account.mjs` (`handleOAuthUserInfo`, lines 168–177) for `better-auth@1.7.18`:
-
-1. When an OAuth user's email matches an existing `User` row without a matching `(providerId, accountId)` row in `Account`, Better Auth checks:
-   `!opts.selectedUser && ((!isTrustedProvider && !userInfo.emailVerified) || (requireLocalEmailVerified && !dbUser.user.emailVerified) || accountLinking?.enabled === false || accountLinking?.disableImplicitLinking === true)`.
-2. In `src/server/auth/registration.ts`, `registerStudent()` creates local email/password accounts with `emailVerified: false`. Because outbound email verification is disabled (`EMAIL_ENABLED=false` and `/verify-email` is listed in `disabledPaths` in `src/server/auth/auth.ts`), local accounts remain `emailVerified: false`.
-3. `src/server/auth/auth.ts` previously set `requireLocalEmailVerified: true` and omitted `trustedProviders`. Consequently, Better Auth returned `error: "account not linked"` for every existing email/password user attempting Google sign-in.
-
-## 3. Security-Preserving Fix
+## 2. Final Security-Hardened Architecture
 
 1. **`src/server/auth/auth.ts`:**
-   - Added `trustedProviders: ["google"]` under `account.accountLinking`.
-   - Set `requireLocalEmailVerified: false` while retaining `allowDifferentEmails: false` and `updateUserInfoOnLink: false` so `user.id`, `name`, `role`, `collegeId`, memberships, and permissions are preserved.
-   - Better Auth's `handleOAuthUserInfo` automatically sets `emailVerified: true` on the existing user once Google's verified email links.
-2. **`src/server/auth/google-oauth.ts` (`validateGoogleUserInfo`):**
-   - Continues to reject `data.user.emailVerified !== true` with `email_not_verified`, disabled/deleted users with `account_disabled`, and inactive colleges with `college_inactive`.
-   - Added a check during `data.source.action === "link-account"`: if the existing user already has a `google` `Account` with a different `accountId` (`sub`), reject with `account_not_linked`.
-3. **`src/app/(auth)/login/page.tsx`:**
-   - Updated the `account_not_linked` user message to accurately describe profile-linking rejection without blaming local email verification.
+   - Restored `requireLocalEmailVerified: true` alongside `trustedProviders: ["google"]`, `allowDifferentEmails: false`, and `updateUserInfoOnLink: false`.
+   - **Verified local accounts (`emailVerified: true`):** Automatically link Google on sign-in while preserving `user.id`, `role`, `collegeId`, and memberships.
+   - **Unverified local accounts (`emailVerified: false`):** Implicit Google linking is **blocked** (`error=account_not_linked`), preventing pre-account hijacking.
+2. **Explicit Authenticated Linking Flow (`src/features/auth/components/link-google-button.tsx`, `src/app/account/page.tsx`):**
+   - Legitimate existing email/password users sign in with their password, open `/account`, and click **Link Google account** (`authClient.linkSocial({ provider: "google", callbackURL: "/account" })`).
+   - Better Auth enforces an active authenticated session (`sensitiveSessionMiddleware`), matching email (`allowDifferentEmails: false`), and no existing conflicting Google link (`SOCIAL_ACCOUNT_ALREADY_LINKED`).
+3. **`src/server/auth/google-oauth.ts` (`validateGoogleUserInfo`):**
+   - Rejects `emailVerified !== true`, disabled/deleted users (`account_disabled`), inactive colleges (`college_inactive`), and conflicting Google `accountId` (`sub`) links.
+4. **Consequence When `EMAIL_ENABLED=false`:**
+   - Self-service email verification and SMTP password reset emails are disabled. Users who forgot their password on an unverified local account must use College Admin / Platform Admin account assistance or enable `EMAIL_ENABLED=true` with verified SMTP rather than bypassing email ownership verification.
 
-## 4. Verification (`tests/auth/google-oauth.test.ts`)
+## 3. Verification (`tests/auth/google-oauth.test.ts`)
 
-All **9/9** tests in `tests/auth/google-oauth.test.ts` passed (`25.00s` targeted run, and included in `304/304` `npm test`):
-
-- Domain-matched new Google registration -> `STUDENT` + `StudentProfile`, ignores privileged claims.
-- Unmatched-domain Google sign-up -> `/onboarding` single-use verification token flow.
-- Existing verified users across `STUDENT`, `CLUB_ADMIN`, `COLLEGE_ADMIN`, `SUPER_ADMIN` -> preserves role/college/redirect, zero duplicates.
-- Existing unverified email/password student (`registerStudent`) -> links Google account, sets `emailVerified: true`, preserves `user.id`, `role`, `collegeId`, and password login, while rejecting a different Google `sub` claiming the same email.
-- Disabled user & suspended college blocking, tampered state / cancelled / `email_verified: false` rejection, sign-out revocation, disabled credential sign-up/reset routes, and production Vercel redirect URI validation.
+- **Pre-account hijacking blocked:** Unverified local `registerStudent` account refuses implicit Google linking (`error=account_not_linked`), creating 0 Google accounts and 0 sessions.
+- **Explicit linking verified:** Password-authenticated user links Google via `POST /api/auth/link-social`, preserves `user.id`, `role`, and `collegeId`, and subsequent Google sign-in succeeds.
+- **Cross-user theft blocked:** Attempting to link a Google `sub` already owned by another user fails cleanly.
+- Included in full `npm test` pass (**38/38 files, 304/304 tests**).

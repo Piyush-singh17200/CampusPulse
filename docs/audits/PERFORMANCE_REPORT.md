@@ -1,26 +1,20 @@
 # CampusPulse — Performance Report
 
-Measured via headless Chromium (`1440×900`) `PerformanceNavigationTiming` and `PerformanceObserver` (`largest-contentful-paint`, `layout-shift`) on both the local production server (`http://localhost:3000`) and public production (`https://campus-pulse-egdi.vercel.app/`).
+## 1. Repeated 10-Sample HTTP Latency Measurements
 
-## 1. Core Web Vitals Measurements
+Measured across 10 sequential requests per endpoint on both the local production build (`http://localhost:3000`) and live Vercel production (`https://campus-pulse-egdi.vercel.app/`):
 
-| Target URL                                   | HTTP  | TTFB (ms) | FCP (ms) | LCP (ms) |   CLS    | Overflow |
-| :------------------------------------------- | :---: | :-------: | :------: | :------: | :------: | :------: |
-| `http://localhost:3000/`                     | `200` |   `537`   |  `1652`  |  `1652`  |   `0`    | `false`  |
-| `http://localhost:3000/login`                | `200` |   `27`    |  `392`   |  `392`   |   `0`    | `false`  |
-| `http://localhost:3000/register`             | `200` |   `243`   |  `664`   |  `664`   |   `0`    | `false`  |
-| `https://campus-pulse-egdi.vercel.app/`      | `200` |   `133`   |  `6348`  |  `6348`  |   `0`    | `false`  |
-| `https://campus-pulse-egdi.vercel.app/login` | `200` |   `87`    |  `2808`  |  `2808`  | `0.0001` | `false`  |
+| Environment & Endpoint                            | HTTP  | Cold (ms) | Warm Min (ms) | Median p50 (ms) | p95 (ms) |
+| :------------------------------------------------ | :---: | :-------: | :-----------: | :-------------: | :------: |
+| `http://localhost:3000/`                          | `200` |  `1320`   |     `321`     |      `336`      |  `1320`  |
+| `http://localhost:3000/login`                     | `200` |   `157`   |     `106`     |      `117`      |  `157`   |
+| `http://localhost:3000/api/health`                | `200` |   `489`   |     `40`      |      `41`       |  `489`   |
+| `https://campus-pulse-egdi.vercel.app/`           | `200` |  `4014`   |     `797`     |      `983`      |  `5994`  |
+| `https://campus-pulse-egdi.vercel.app/login`      | `200` |   `942`   |     `451`     |      `586`      |  `942`   |
+| `https://campus-pulse-egdi.vercel.app/api/health` | `200` |  `3563`   |     `538`     |      `568`      |  `3563`  |
 
-## 2. Assessment vs. Targets
+## 2. Bottleneck Analysis
 
-- **Local Production Build (`http://localhost:3000`):**
-  - **LCP:** `392 ms – 1652 ms` (**Meets `< 2500 ms` target**).
-  - **CLS:** `0` across all measured routes (**Meets `< 0.1` target**).
-  - **Responsive Overflow:** `false` (`scrollWidth <= innerWidth`).
-- **Live Production (`https://campus-pulse-egdi.vercel.app/`):**
-  - **TTFB:** `87 ms – 133 ms` (fast edge/SSR initial response).
-  - **CLS:** `0 – 0.0001` (**Meets `< 0.1` target**).
-  - **LCP:** `2808 ms` (`/login`) and `6348 ms` (`/`) on cold client asset fetch from India to Vercel `iad1`.
-  - **Database Health Latency (`/api/health`):** `2326 ms` (cross-region Vercel `iad1` → Neon `ap-southeast-1` cold/pooler round-trip).
-- **Note:** Automated Lighthouse CLI scoring (`90+`) was not run; real browser Core Web Vitals (`TTFB`, `FCP`, `LCP`, `CLS`) were measured directly above.
+- **Outlier Explanation:** Earlier single-sample spikes (`10296 ms` on `/login`, `3744 ms` on `/api/health`) were cold serverless + Neon compute wake-up + cross-region (`iad1` -> `ap-southeast-1`) round-trips. Warm p50 on production is `586 ms` (`/login`), `568 ms` (`/api/health`), and `983 ms` (`/`).
+- **Dashboard Polling Optimization:** Replaced unconditional `router.refresh()` polling with `GET /api/portal/sync` lightweight cursor checks so full RSC re-renders only execute when tenant state changes.
+- **Note:** Automated Lighthouse CLI (`90+`) was not executed in this run; real HTTP latency distributions and Playwright UI responsiveness (`production-hardening.spec.ts`) were measured directly.
