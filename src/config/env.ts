@@ -44,6 +44,7 @@ export const serverEnvSchema = z
     BETTER_AUTH_URL: z.string().url("BETTER_AUTH_URL must be a valid absolute URL."),
     RATE_LIMIT_SECRET: z.string().min(32).max(512).optional(),
     SUPER_ADMIN_EMAILS: optionalEnvString(2_000),
+    GROQ_API_KEY: optionalEnvString(256),
     GOOGLE_CLIENT_ID: optionalEnvString(512),
     GOOGLE_CLIENT_SECRET: optionalEnvString(512),
     EMAIL_ENABLED: booleanStringSchema,

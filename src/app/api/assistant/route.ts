@@ -1,11 +1,12 @@
+import { headers } from "next/headers";
 import { z } from "zod";
 
+import { env } from "@/config/env";
 import { formatDateTime } from "@/lib/format";
 import { RATE_LIMITS, enforceRateLimit } from "@/server/auth/rate-limit";
+import { getClientIp } from "@/server/auth/request-context";
 import { getCurrentUser } from "@/server/auth/session";
 import { prisma } from "@/server/db/client";
-import { getClientIp } from "@/server/auth/request-context";
-import { headers } from "next/headers";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,6 +14,57 @@ export const dynamic = "force-dynamic";
 const querySchema = z.object({
   message: z.string().trim().min(1).max(600),
 });
+
+async function queryGroqAssistant(input: {
+  apiKey: string;
+  userMessage: string;
+  contextSummary: string;
+}): Promise<string | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8_000);
+
+  try {
+    const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${input.apiKey}`,
+      },
+      body: JSON.stringify({
+        model: "llama-3.1-8b-instant",
+        temperature: 0.3,
+        max_tokens: 220,
+        messages: [
+          {
+            role: "system",
+            content:
+              "You are the CampusPulse AI Assistant. Answer concisely in plain text (no markdown tables or code fences) so your reply is easy to read aloud via speech synthesis. Only state facts present in the provided CampusPulse context; never invent events, dates, or permissions.\n\n" +
+              input.contextSummary,
+          },
+          {
+            role: "user",
+            content: input.userMessage,
+          },
+        ],
+      }),
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      return null;
+    }
+
+    const payload = (await response.json()) as {
+      choices?: Array<{ message?: { content?: string | null } }>;
+    };
+    const text = payload.choices?.[0]?.message?.content?.trim();
+    return text || null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export async function POST(request: Request) {
   const user = await getCurrentUser();
@@ -94,7 +146,16 @@ export async function POST(request: Request) {
   ]);
 
   const links: Array<{ label: string; href: string }> = [];
-  let reply = "";
+  let fallbackReply = "";
+
+  const messagesHref =
+    user.role === "SUPER_ADMIN"
+      ? "/platform/messages"
+      : user.role === "COLLEGE_ADMIN"
+        ? "/college/messages"
+        : user.role === "CLUB_ADMIN"
+          ? "/club/messages"
+          : "/student/messages";
 
   if (
     q.includes("message") ||
@@ -102,19 +163,11 @@ export async function POST(request: Request) {
     q.includes("unread") ||
     q.includes("notice")
   ) {
-    const base =
-      user.role === "SUPER_ADMIN"
-        ? "/platform/messages"
-        : user.role === "COLLEGE_ADMIN"
-          ? "/college/messages"
-          : user.role === "CLUB_ADMIN"
-            ? "/club/messages"
-            : "/student/messages";
-    reply =
+    fallbackReply =
       unreadMessages > 0
         ? `You have ${unreadMessages} unread message${unreadMessages === 1 ? "" : "s"} in My Messages. Open your inbox to read, mark read, or reply inline.`
         : "Your My Messages inbox is all caught up with zero unread messages.";
-    links.push({ label: "Open My Messages", href: base });
+    links.push({ label: "Open My Messages", href: messagesHref });
   } else if (
     (q.includes("my ") || q.includes("registered") || q.includes("pass") || q.includes("ticket")) &&
     user.role === "STUDENT"
@@ -126,9 +179,9 @@ export async function POST(request: Request) {
             `${r.event.title} (${r.status.toLowerCase()}, ${formatDateTime(r.event.startsAt)})`,
         )
         .join("; ");
-      reply = `You have ${myRegistrations.length} active registration${myRegistrations.length === 1 ? "" : "s"}: ${summary}.`;
+      fallbackReply = `You have ${myRegistrations.length} active registration${myRegistrations.length === 1 ? "" : "s"}: ${summary}.`;
     } else {
-      reply =
+      fallbackReply =
         "You do not have any active event registrations yet. Browse upcoming events to register.";
     }
     links.push({ label: "My Events", href: "/student/registrations" });
@@ -140,26 +193,26 @@ export async function POST(request: Request) {
     q.includes("check-in")
   ) {
     if (user.role === "CLUB_ADMIN") {
-      reply =
+      fallbackReply =
         "Use Mark Attendance in the sidebar to open the live QR camera scanner, enter manual codes, or toggle attendee check-in status.";
       links.push({ label: "Mark Attendance", href: "/club/attendance" });
     } else if (user.role === "COLLEGE_ADMIN") {
-      reply =
+      fallbackReply =
         "Open Mark Attendance in the College Admin sidebar to select any published college event and scan student QR passes.";
       links.push({ label: "Mark Attendance", href: "/college/attendance" });
     } else {
-      reply =
+      fallbackReply =
         "Open My Events and select your confirmed registration to view your event-bound QR pass for check-in.";
       links.push({ label: "My Events", href: "/student/registrations" });
     }
   } else if (q.includes("calendar") || q.includes("schedule") || q.includes("deadline")) {
     if (user.role === "STUDENT") {
-      reply =
+      fallbackReply =
         "Your Calendar page offers Month, Agenda, and Upcoming views with overlap highlights and one-click .ics exports.";
       links.push({ label: "Open Calendar", href: "/student/calendar" });
     } else {
       const nextWithDeadline = upcomingEvents.find((e) => e.registrationDeadline);
-      reply = nextWithDeadline
+      fallbackReply = nextWithDeadline
         ? `Next registration deadline is for ${nextWithDeadline.title} on ${formatDateTime(nextWithDeadline.registrationDeadline!)}.`
         : "No upcoming registration deadlines are currently scheduled.";
     }
@@ -171,9 +224,9 @@ export async function POST(request: Request) {
           (e) => `${e.title} by ${e.club.name} on ${formatDateTime(e.startsAt)} at ${e.venueName}`,
         )
         .join("; ");
-      reply = `Here are the next upcoming published events: ${list}.`;
+      fallbackReply = `Here are the next upcoming published events: ${list}.`;
     } else {
-      reply = "There are no upcoming published events right now.";
+      fallbackReply = "There are no upcoming published events right now.";
     }
     if (user.role === "STUDENT") {
       links.push({ label: "Discover Events", href: "/student/discover" });
@@ -183,7 +236,49 @@ export async function POST(request: Request) {
       links.push({ label: "College Events", href: "/college/events" });
     }
   } else {
-    reply = `Hi ${user.name}! Ask me about upcoming events, your registrations, deadlines, attendance QR check-in, calendar exports, or unread messages (${unreadMessages} unread).`;
+    fallbackReply = `Hi ${user.name}! Ask me about upcoming events, your registrations, deadlines, attendance QR check-in, calendar exports, or unread messages (${unreadMessages} unread).`;
+  }
+
+  const groqApiKey = process.env.GROQ_API_KEY?.trim() || env.GROQ_API_KEY?.trim();
+  let reply = fallbackReply;
+
+  if (groqApiKey) {
+    const contextLines = [
+      `User: ${user.name} (role: ${user.role})`,
+      `Unread messages in My Messages: ${unreadMessages} (URL: ${messagesHref})`,
+      `Upcoming published events (${upcomingEvents.length}): ${
+        upcomingEvents.length
+          ? upcomingEvents
+              .map(
+                (e) =>
+                  `${e.title} by ${e.club.name} on ${formatDateTime(e.startsAt)} at ${e.venueName}${e.registrationDeadline ? ` (deadline ${formatDateTime(e.registrationDeadline)})` : ""}`,
+              )
+              .join(" | ")
+          : "none"
+      }`,
+      user.role === "STUDENT"
+        ? `Student active registrations (${myRegistrations.length}): ${
+            myRegistrations.length
+              ? myRegistrations
+                  .map(
+                    (r) => `${r.event.title} [${r.status}] on ${formatDateTime(r.event.startsAt)}`,
+                  )
+                  .join(" | ")
+              : "none"
+          }`
+        : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    const groqReply = await queryGroqAssistant({
+      apiKey: groqApiKey,
+      userMessage: parsed.data.message,
+      contextSummary: contextLines,
+    });
+    if (groqReply) {
+      reply = groqReply;
+    }
   }
 
   return Response.json(
