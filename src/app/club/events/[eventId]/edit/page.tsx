@@ -63,7 +63,7 @@ export default async function ClubEditEventPage({
       <DashboardPageHeader
         eyebrow="Edit event"
         title={data.event.title}
-        description="Event fields are editable for drafts and rejected submissions. Posters can be managed for drafts, rejected events, and published events."
+        description="Edit event details for drafts, rejected submissions, pending reviews, or published events. Cancelled and completed events remain locked."
         actions={
           <Link
             href={`/club/events/${data.event.id}?club=${data.club?.id}`}

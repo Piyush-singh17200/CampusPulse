@@ -1,12 +1,10 @@
 import type { Metadata } from "next";
 
 import { DashboardPageHeader, SectionCard } from "@/components/dashboard/primitives";
-import {
-  MyMessagesInbox,
-  serializeInboxMessages,
-} from "@/features/dashboards/components/my-messages-inbox";
+import { MyMessagesInbox } from "@/features/dashboards/components/my-messages-inbox";
 import { PortalMessageComposer } from "@/features/dashboards/components/portal-message-composer";
 import { formatDateTime } from "@/lib/format";
+import { serializeInboxMessages } from "@/lib/portal-messages";
 import { requireDashboardRole } from "@/server/auth/page-guard";
 import { getMyMessagesInbox } from "@/services/portal-messages";
 

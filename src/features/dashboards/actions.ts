@@ -460,6 +460,15 @@ export async function updateEventAction(
     revalidatePath("/club");
     revalidatePath("/club/events");
     revalidatePath(`/club/events/${eventId}`);
+    revalidatePath(`/club/events/${eventId}/edit`);
+    revalidatePath("/college");
+    revalidatePath("/college/events");
+    revalidatePath(`/college/events/${eventId}`);
+    revalidatePath("/college/approvals");
+    revalidatePath("/student");
+    revalidatePath("/student/discover");
+    revalidatePath("/student/calendar");
+    revalidatePath(`/student/events/${eventId}`);
     return success("Event details saved.");
   } catch (error) {
     return errorState(error);
@@ -1100,6 +1109,9 @@ export async function toggleStudentPrivilegeAction(
     });
     revalidatePath("/college/student-controls");
     revalidatePath("/platform/students");
+    revalidatePath("/student");
+    revalidatePath("/student/discover");
+    revalidatePath("/student/registrations");
     return success(
       suspend
         ? "Student registration privileges suspended."
@@ -1124,6 +1136,9 @@ export async function adminOverrideRegistrationAction(
     });
     revalidatePath("/college/student-controls");
     revalidatePath("/platform/students");
+    revalidatePath("/student");
+    revalidatePath("/student/discover");
+    revalidatePath("/student/calendar");
     revalidatePath("/student/registrations");
     return success(
       overrideAction === "ENROLL"

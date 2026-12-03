@@ -297,6 +297,18 @@ export default async function StudentClubsPage() {
                                 className={inputClassName}
                               />
                             </label>
+                            <label className="block">
+                              <span className="text-[11px] font-semibold text-ink-soft">
+                                Add supporting documents (optional)
+                              </span>
+                              <input
+                                type="file"
+                                name="attachments"
+                                multiple
+                                accept=".pdf,.png,.jpg,.jpeg,.webp,.txt"
+                                className="mt-1.5 block w-full rounded-md border border-dashed border-line-strong bg-canvas px-3 py-2 text-xs text-ink-soft file:mr-3 file:rounded file:border-0 file:bg-forest-soft file:px-2.5 file:py-1 file:text-xs file:font-semibold file:text-forest"
+                              />
+                            </label>
                           </ActionForm>
                         </div>
                       </details>

@@ -14,30 +14,11 @@ import {
 import { ActionMessage } from "@/features/dashboards/components/action-form";
 import { initialDashboardActionState } from "@/features/dashboards/types";
 import { cn } from "@/lib/cn";
-import { formatDateTime, titleCase } from "@/lib/format";
+import { titleCase } from "@/lib/format";
+import type { InboxMessageItem, InboxNotificationItem } from "@/lib/portal-messages";
 import { notifyPortalSync } from "@/lib/portal-sync";
 
-export type InboxMessageItem = {
-  id: string;
-  category: "NOTICE" | "QUERY" | "REPLY";
-  subject: string;
-  body: string;
-  readAtIso: string | null;
-  createdAtLabel: string;
-  senderName: string;
-  senderEmail: string;
-  senderRole: string;
-};
-
-export type InboxNotificationItem = {
-  id: string;
-  title: string;
-  body: string;
-  type: string;
-  actionUrl: string | null;
-  readAtIso: string | null;
-  createdAtLabel: string;
-};
+export type { InboxMessageItem, InboxNotificationItem };
 
 type TabFilter = "ALL" | "UNREAD" | "QUERIES" | "NOTICES";
 
@@ -256,28 +237,4 @@ export function MyMessagesInbox({
       ) : null}
     </div>
   );
-}
-
-export function serializeInboxMessages(
-  received: Array<{
-    id: string;
-    category: "NOTICE" | "QUERY" | "REPLY";
-    subject: string;
-    body: string;
-    readAt: Date | null;
-    createdAt: Date;
-    sender: { name: string; email: string; role: string };
-  }>,
-): InboxMessageItem[] {
-  return received.map((m) => ({
-    id: m.id,
-    category: m.category,
-    subject: m.subject,
-    body: m.body,
-    readAtIso: m.readAt?.toISOString() ?? null,
-    createdAtLabel: formatDateTime(m.createdAt),
-    senderName: m.sender.name,
-    senderEmail: m.sender.email,
-    senderRole: m.sender.role,
-  }));
 }

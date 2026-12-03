@@ -27,7 +27,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 
 import { BrandMark } from "@/components/brand-mark";
@@ -570,10 +570,43 @@ export function DashboardShell({
           tabIndex={-1}
           className="mx-auto w-full max-w-[1500px] px-4 py-6 focus:outline-none sm:px-6 lg:px-10 lg:py-8"
         >
+          <RoleMismatchNotice roleLabel={roleLabel} />
           {children}
         </main>
       </div>
       <AiAssistantWidget />
+    </div>
+  );
+}
+
+function RoleMismatchNotice({ roleLabel }: { roleLabel: string }) {
+  const [dismissed, setDismissed] = useState(false);
+  const mismatch = useSyncExternalStore(
+    () => () => {},
+    () => new URLSearchParams(window.location.search).get("roleNotice") === "mismatch",
+    () => false,
+  );
+
+  if (!mismatch || dismissed) {
+    return null;
+  }
+
+  return (
+    <div
+      role="status"
+      className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-signal/35 bg-signal-soft/75 px-4 py-3 text-xs text-ink"
+    >
+      <span>
+        Your account holds the <strong>{roleLabel}</strong> role in CampusPulse, so you were routed
+        to your authorized workspace. Elevated admin or club roles are assigned by an administrator.
+      </span>
+      <button
+        type="button"
+        onClick={() => setDismissed(true)}
+        className="cursor-pointer font-semibold text-ink underline underline-offset-4"
+      >
+        Dismiss
+      </button>
     </div>
   );
 }

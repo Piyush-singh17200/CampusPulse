@@ -12,6 +12,7 @@ import {
   type DashboardActionState,
 } from "@/features/dashboards/types";
 import { toDateTimeInputValue } from "@/lib/format";
+import { notifyPortalSync } from "@/lib/portal-sync";
 import type { DashboardEventDetail } from "@/server/dashboards/queries";
 
 type EventAction = (
@@ -34,7 +35,16 @@ export function EventForm({
   interests: { id: string; name: string }[];
   action: EventAction;
 }) {
-  const [state, formAction, pending] = useActionState(action, initialDashboardActionState);
+  const [state, formAction, pending] = useActionState(
+    async (prev: DashboardActionState, formData: FormData) => {
+      const result = await action(prev, formData);
+      if (result.status === "success") {
+        notifyPortalSync();
+      }
+      return result;
+    },
+    initialDashboardActionState,
+  );
   const tzInputRef = useRef<HTMLInputElement>(null);
   const selectedCategories = new Set(event?.categories.map((item) => item.category.id) ?? []);
   const selectedInterests = new Set(event?.interests.map((item) => item.interest.id) ?? []);
@@ -269,7 +279,7 @@ export function EventForm({
         <p className="text-xs text-muted">
           {mode === "create"
             ? "Submit directly for college approval, or save a draft to edit before submitting."
-            : "Only draft or rejected events can be edited. Lifecycle changes use the actions on the event page."}
+            : "Save updates directly; cancelled or completed events remain locked."}
         </p>
       </div>
     </form>
