@@ -41,7 +41,7 @@ async function callGroqModel(input: {
       body: JSON.stringify({
         model: input.model,
         temperature: 0.6,
-        max_tokens: 600,
+        max_tokens: 700,
         messages: [
           { role: "system", content: input.systemPrompt },
           ...input.history,
@@ -80,24 +80,20 @@ async function queryGroqAssistant(input: {
     "- Keep responses clear, helpful, and natural (plain conversational text without heavy markdown tables so speech synthesis reads smoothly).\n\n" +
     `Live CampusPulse Context:\n${input.contextSummary}`;
 
-  const primary = await callGroqModel({
-    apiKey: input.apiKey,
-    model: "llama-3.3-70b-versatile",
-    systemPrompt,
-    history: input.history,
-    userMessage: input.userMessage,
-  });
-  if (primary) {
-    return primary;
+  for (const model of ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"]) {
+    const result = await callGroqModel({
+      apiKey: input.apiKey,
+      model,
+      systemPrompt,
+      history: input.history,
+      userMessage: input.userMessage,
+    });
+    if (result) {
+      return result;
+    }
   }
 
-  return callGroqModel({
-    apiKey: input.apiKey,
-    model: "llama-3.1-8b-instant",
-    systemPrompt,
-    history: input.history,
-    userMessage: input.userMessage,
-  });
+  return null;
 }
 
 export async function POST(request: Request) {
@@ -269,8 +265,23 @@ export async function POST(request: Request) {
     } else if (user.role === "COLLEGE_ADMIN") {
       links.push({ label: "College Events", href: "/college/events" });
     }
+  } else if (
+    q.includes("what can you do") ||
+    q.includes("what you can do") ||
+    q.includes("help") ||
+    q.includes("capabilit")
+  ) {
+    fallbackReply = `I can help you check upcoming events (${upcomingEvents.length} scheduled), review unread messages (${unreadMessages} unread), navigate to attendance/approvals/calendar, and answer general questions once GROQ_API_KEY is enabled in this environment.`;
+  } else if (
+    q === "hi" ||
+    q === "hello" ||
+    q === "hey" ||
+    q.startsWith("hi ") ||
+    q.startsWith("hello ")
+  ) {
+    fallbackReply = `Hello ${user.name}! You currently have ${unreadMessages} unread message${unreadMessages === 1 ? "" : "s"} and ${upcomingEvents.length} upcoming published event${upcomingEvents.length === 1 ? "" : "s"}. How can I help today?`;
   } else {
-    fallbackReply = `Hi ${user.name}! Ask me anything — about CampusPulse events, registrations, deadlines, messages (${unreadMessages} unread), or any general question.`;
+    fallbackReply = `Hi ${user.name}! Ask me about upcoming events (${upcomingEvents.length}), your messages (${unreadMessages} unread), attendance check-in, or calendar exports.`;
   }
 
   const groqApiKey = process.env.GROQ_API_KEY?.trim() || env.GROQ_API_KEY?.trim();
