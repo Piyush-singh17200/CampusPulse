@@ -11,17 +11,25 @@ import { prisma } from "@/server/db/client";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const querySchema = z.object({
-  message: z.string().trim().min(1).max(600),
+const historyMessageSchema = z.object({
+  role: z.enum(["user", "assistant"]),
+  content: z.string().trim().min(1).max(2000),
 });
 
-async function queryGroqAssistant(input: {
+const querySchema = z.object({
+  message: z.string().trim().min(1).max(1200),
+  history: z.array(historyMessageSchema).max(12).optional(),
+});
+
+async function callGroqModel(input: {
   apiKey: string;
+  model: string;
+  systemPrompt: string;
+  history: Array<{ role: "user" | "assistant"; content: string }>;
   userMessage: string;
-  contextSummary: string;
 }): Promise<string | null> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8_000);
+  const timer = setTimeout(() => controller.abort(), 12_000);
 
   try {
     const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
@@ -31,20 +39,13 @@ async function queryGroqAssistant(input: {
         Authorization: `Bearer ${input.apiKey}`,
       },
       body: JSON.stringify({
-        model: "llama-3.1-8b-instant",
-        temperature: 0.3,
-        max_tokens: 220,
+        model: input.model,
+        temperature: 0.6,
+        max_tokens: 600,
         messages: [
-          {
-            role: "system",
-            content:
-              "You are the CampusPulse AI Assistant. Answer concisely in plain text (no markdown tables or code fences) so your reply is easy to read aloud via speech synthesis. Only state facts present in the provided CampusPulse context; never invent events, dates, or permissions.\n\n" +
-              input.contextSummary,
-          },
-          {
-            role: "user",
-            content: input.userMessage,
-          },
+          { role: "system", content: input.systemPrompt },
+          ...input.history,
+          { role: "user", content: input.userMessage },
         ],
       }),
       signal: controller.signal,
@@ -64,6 +65,39 @@ async function queryGroqAssistant(input: {
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function queryGroqAssistant(input: {
+  apiKey: string;
+  userMessage: string;
+  history: Array<{ role: "user" | "assistant"; content: string }>;
+  contextSummary: string;
+}): Promise<string | null> {
+  const systemPrompt =
+    "You are the CampusPulse AI Assistant, a friendly, capable, full-featured conversational assistant built into CampusPulse.\n" +
+    "- Answer ANY question the user asks — whether it is about CampusPulse, coding, academics, hackathons, writing, math, career advice, or general knowledge.\n" +
+    "- When the user asks about their CampusPulse events, registrations, deadlines, unread messages, or portal workflows, use the live CampusPulse context below accurately (never invent fake CampusPulse events or dates).\n" +
+    "- Keep responses clear, helpful, and natural (plain conversational text without heavy markdown tables so speech synthesis reads smoothly).\n\n" +
+    `Live CampusPulse Context:\n${input.contextSummary}`;
+
+  const primary = await callGroqModel({
+    apiKey: input.apiKey,
+    model: "llama-3.3-70b-versatile",
+    systemPrompt,
+    history: input.history,
+    userMessage: input.userMessage,
+  });
+  if (primary) {
+    return primary;
+  }
+
+  return callGroqModel({
+    apiKey: input.apiKey,
+    model: "llama-3.1-8b-instant",
+    systemPrompt,
+    history: input.history,
+    userMessage: input.userMessage,
+  });
 }
 
 export async function POST(request: Request) {
@@ -86,7 +120,7 @@ export async function POST(request: Request) {
   const parsed = querySchema.safeParse(parsedBody);
   if (!parsed.success) {
     return Response.json(
-      { error: "Please enter a question up to 600 characters." },
+      { error: "Please enter a question up to 1200 characters." },
       { status: 400 },
     );
   }
@@ -208,7 +242,7 @@ export async function POST(request: Request) {
   } else if (q.includes("calendar") || q.includes("schedule") || q.includes("deadline")) {
     if (user.role === "STUDENT") {
       fallbackReply =
-        "Your Calendar page offers Month, Agenda, and Upcoming views with overlap highlights and one-click .ics exports.";
+        "Your Calendar page offers Month, Agenda, and Upcoming views with overlap highlights and Google Calendar / .ics exports.";
       links.push({ label: "Open Calendar", href: "/student/calendar" });
     } else {
       const nextWithDeadline = upcomingEvents.find((e) => e.registrationDeadline);
@@ -236,7 +270,7 @@ export async function POST(request: Request) {
       links.push({ label: "College Events", href: "/college/events" });
     }
   } else {
-    fallbackReply = `Hi ${user.name}! Ask me about upcoming events, your registrations, deadlines, attendance QR check-in, calendar exports, or unread messages (${unreadMessages} unread).`;
+    fallbackReply = `Hi ${user.name}! Ask me anything — about CampusPulse events, registrations, deadlines, messages (${unreadMessages} unread), or any general question.`;
   }
 
   const groqApiKey = process.env.GROQ_API_KEY?.trim() || env.GROQ_API_KEY?.trim();
@@ -274,6 +308,7 @@ export async function POST(request: Request) {
     const groqReply = await queryGroqAssistant({
       apiKey: groqApiKey,
       userMessage: parsed.data.message,
+      history: parsed.data.history ?? [],
       contextSummary: contextLines,
     });
     if (groqReply) {

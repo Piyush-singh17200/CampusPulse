@@ -16,6 +16,7 @@ import {
   unsaveEventAction,
 } from "@/features/dashboards/actions";
 import { ActionForm } from "@/features/dashboards/components/action-form";
+import { AddToCalendarButton } from "@/features/dashboards/components/add-to-calendar-button";
 import { formatDateRange, formatDateTime } from "@/lib/format";
 import { requireDashboardRole } from "@/server/auth/page-guard";
 import { getStudentEvent } from "@/server/dashboards/queries";
@@ -70,12 +71,14 @@ export default async function StudentEventPage({
         description={event.summary ?? "Event details from your college."}
         actions={
           <>
-            <a
-              href={`/api/calendar/events/${event.id}`}
-              className={buttonStyles({ variant: "outline" })}
-            >
-              Add to calendar
-            </a>
+            <AddToCalendarButton
+              eventId={event.id}
+              title={event.title}
+              startsAtIso={event.startsAt.toISOString()}
+              endsAtIso={event.endsAt.toISOString()}
+              location={event.isOnline ? event.onlineUrl || "Online" : event.venueName}
+              description={event.summary ?? event.description}
+            />
             <Link href="/student/discover" className={buttonStyles({ variant: "outline" })}>
               Back to discovery
             </Link>

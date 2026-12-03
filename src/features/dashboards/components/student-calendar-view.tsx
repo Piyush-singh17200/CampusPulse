@@ -1,11 +1,12 @@
 "use client";
 
-import { AlertTriangle, CalendarDays, Download, ExternalLink, MapPin, X } from "lucide-react";
+import { AlertTriangle, CalendarDays, ExternalLink, MapPin, X } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import { StatusBadge } from "@/components/dashboard/status-badge";
 import { Button, buttonStyles } from "@/components/ui/button";
+import { AddToCalendarButton } from "@/features/dashboards/components/add-to-calendar-button";
 import { cn } from "@/lib/cn";
 
 export type CalendarEventItem = {
@@ -291,13 +292,14 @@ export function StudentCalendarView({
             </div>
 
             <div className="mt-6 flex flex-wrap justify-end gap-2">
-              <a
-                href={`/api/calendar/events/${selected.eventId}`}
-                className={buttonStyles({ variant: "outline", size: "sm" })}
-              >
-                <Download className="size-3.5" />
-                Add to calendar (.ics)
-              </a>
+              <AddToCalendarButton
+                eventId={selected.eventId}
+                title={selected.title}
+                startsAtIso={selected.startsAtIso}
+                endsAtIso={selected.endsAtIso}
+                location={selected.venueLabel}
+                size="sm"
+              />
               <Link
                 href={`/student/events/${selected.eventId}`}
                 className={buttonStyles({ size: "sm" })}
