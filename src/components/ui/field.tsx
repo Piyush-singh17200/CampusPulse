@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import type { ComponentPropsWithoutRef, ReactNode } from "react";
 
 import { cn } from "@/lib/cn";
@@ -83,10 +84,16 @@ type SelectProps = ComponentPropsWithoutRef<"select"> & {
 
 export function Select({ className, invalid, ...props }: SelectProps) {
   return (
-    <select
-      className={cn(controlClasses, "h-11 pr-9", className)}
-      aria-invalid={invalid || undefined}
-      {...props}
-    />
+    <div className="relative">
+      <select
+        className={cn(controlClasses, "h-11 appearance-none pr-10", className)}
+        aria-invalid={invalid || undefined}
+        {...props}
+      />
+      <ChevronDown
+        aria-hidden="true"
+        className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted"
+      />
+    </div>
   );
 }

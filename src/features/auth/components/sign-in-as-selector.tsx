@@ -17,29 +17,28 @@ const ROLE_OPTIONS: Array<{
     role: "STUDENT",
     label: "Student",
     portalPath: "/student",
-    description: "Discover campus events, register, save schedules, and check in with QR passes.",
+    description: "Discover events, register, and use QR check-in passes.",
     icon: GraduationCap,
   },
   {
     role: "CLUB_ADMIN",
     label: "Club Admin",
     portalPath: "/club",
-    description:
-      "Create & edit club events, mark attendance, manage members, and message students.",
+    description: "Create & edit events, mark attendance, and message members.",
     icon: UsersRound,
   },
   {
     role: "COLLEGE_ADMIN",
     label: "College Admin",
     portalPath: "/college",
-    description: "Approve clubs & events, oversee students, moderate feedback, and view analytics.",
+    description: "Approve clubs & events, manage students, and view analytics.",
     icon: Building2,
   },
   {
     role: "SUPER_ADMIN",
     label: "Super Admin",
     portalPath: "/platform",
-    description: "Govern colleges, college admins, platform oversight, and global broadcasts.",
+    description: "Govern colleges, admins, and platform broadcasts.",
     icon: ShieldCheck,
   },
 ];
@@ -56,7 +55,9 @@ export function SignInAsSelector({
   return (
     <div className="space-y-2.5">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted">Sign in as</p>
+        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted">
+          {mode === "register" ? "Register as" : "Sign in as"}
+        </p>
         <span className="text-[11px] text-muted">Role verified by server</span>
       </div>
 

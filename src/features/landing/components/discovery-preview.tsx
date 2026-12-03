@@ -74,7 +74,7 @@ export function DiscoveryPreview({ compact = false, className }: DiscoveryPrevie
   }, [activeCategory]);
 
   const featuredEvent = filteredEvents[0] ?? previewEvents[0];
-  const secondaryEvents = filteredEvents.slice(1, compact ? 3 : 5);
+  const secondaryEvents = filteredEvents.slice(1, compact ? 3 : filteredEvents.length);
 
   return (
     <>
