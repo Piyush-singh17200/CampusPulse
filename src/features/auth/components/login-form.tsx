@@ -57,6 +57,7 @@ export function LoginForm({
       />
 
       <form action={formAction} className="space-y-5" noValidate>
+        <input type="hidden" name="intendedRole" value={intendedRole} />
         <FormMessage state={state} />
 
         <Field id="email" label="Email address" error={errors?.email?.[0]} required>

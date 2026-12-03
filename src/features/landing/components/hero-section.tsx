@@ -96,7 +96,7 @@ export function HeroSection({ user }: HeroSectionProps = {}) {
                 href={dashboardPathForRole(user.role)}
                 className="font-bold text-forest underline decoration-forest underline-offset-4 transition-colors hover:text-signal-dark"
               >
-                Open workspace →
+                Open {ROLE_LABELS[user.role]} workspace →
               </Link>
             </p>
           ) : (

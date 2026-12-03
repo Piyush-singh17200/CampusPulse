@@ -175,7 +175,7 @@ describe("/account page and notification authorization", () => {
     expect(html).toContain("Platform-wide access");
     expect(html).toContain("Platform-level governance scope");
     expect(html).toContain('href="/platform"');
-    expect(html).toContain("Open role workspace");
+    expect(html).toContain("Open Platform admin workspace");
     expect(html).not.toContain('data-testid="notification-preference-form"');
     expect(mockNotificationPreferenceFindUnique).not.toHaveBeenCalled();
     expect(mockCollegeFindUnique).not.toHaveBeenCalled();

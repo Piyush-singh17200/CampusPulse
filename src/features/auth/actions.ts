@@ -195,7 +195,7 @@ export async function loginAction(
 
   const user = await prisma.user.findUnique({
     where: { email },
-    select: { id: true, collegeId: true, status: true, deletedAt: true },
+    select: { id: true, role: true, collegeId: true, status: true, deletedAt: true },
   });
 
   if (!user || user.deletedAt || user.status !== "ACTIVE") {
@@ -256,8 +256,12 @@ export async function loginAction(
     // or last-seen update failed.
   }
 
+  const intendedRole = stringValue(formData, "intendedRole");
   revalidatePath("/", "layout");
   revalidatePath("/account", "page");
+  if (intendedRole && intendedRole !== user.role) {
+    redirect(`/account?roleNotice=mismatch&intended=${encodeURIComponent(intendedRole)}`);
+  }
   redirect("/account");
 }
 

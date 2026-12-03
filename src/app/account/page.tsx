@@ -9,6 +9,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { ActiveSessionsCard } from "@/features/auth/components/active-sessions-card";
 import { ChangePasswordForm } from "@/features/auth/components/change-password-form";
 import { LinkGoogleButton } from "@/features/auth/components/link-google-button";
+import { logoutAction } from "@/features/auth/actions";
 import { NotificationPreferenceForm } from "@/features/dashboards/components/notification-preference-form";
 import { dashboardPathForRole } from "@/lib/roles";
 import { prisma } from "@/server/db/client";
@@ -27,8 +28,18 @@ const roleLabels = {
   SUPER_ADMIN: "Platform admin",
 } as const;
 
-export default async function AccountPage() {
+export default async function AccountPage({
+  searchParams,
+}: {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+} = {}) {
   const user = await requireAuthenticatedUser();
+  const params = searchParams ? await searchParams : {};
+  const roleMismatch = params.roleNotice === "mismatch";
+  const intendedRole =
+    typeof params.intended === "string" && params.intended in roleLabels
+      ? roleLabels[params.intended as keyof typeof roleLabels]
+      : null;
 
   let college: { name: string; shortName: string | null } | null = null;
   if (user.collegeId) {
@@ -66,7 +77,9 @@ export default async function AccountPage() {
   const workspaceHref =
     user.role === "STUDENT" && !user.collegeId ? "/onboarding" : dashboardPathForRole(user.role);
   const workspaceLabel =
-    user.role === "STUDENT" && !user.collegeId ? "Complete campus setup" : "Open role workspace";
+    user.role === "STUDENT" && !user.collegeId
+      ? "Complete campus setup"
+      : `Open ${roleLabels[user.role]} workspace`;
 
   const sessions = rawSessions.map((s) => ({
     ...s,
@@ -107,11 +120,32 @@ export default async function AccountPage() {
             {workspaceLabel}
             <ArrowUpRight className="size-3.5" aria-hidden="true" />
           </ButtonLink>
+          <form action={logoutAction}>
+            <button
+              type="submit"
+              className="inline-flex h-9 cursor-pointer items-center justify-center rounded-md border border-line-strong bg-paper px-3 text-xs font-semibold text-ink transition-colors hover:bg-canvas"
+            >
+              Switch account
+            </button>
+          </form>
           <ButtonLink href="/" variant="outline" size="sm">
             Back to home
           </ButtonLink>
         </div>
       </div>
+
+      {roleMismatch ? (
+        <div
+          role="alert"
+          className="rounded-xl border border-signal/40 bg-signal-soft/75 px-4 py-3 text-xs leading-5 text-ink"
+        >
+          You selected <strong>{intendedRole ?? "a different role"}</strong> on sign-in, but{" "}
+          <span className="font-mono">{user.email}</span> holds the{" "}
+          <strong>{roleLabels[user.role]}</strong> role in CampusPulse. Click{" "}
+          <strong>Switch account</strong> above to sign in with a different account, or open your{" "}
+          <strong>{roleLabels[user.role]}</strong> workspace.
+        </div>
+      ) : null}
 
       {/* Account & Profile Summary */}
       <section className="rounded-xl border border-line bg-paper p-6 shadow-card">

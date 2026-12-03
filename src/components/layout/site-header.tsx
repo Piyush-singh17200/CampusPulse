@@ -93,7 +93,7 @@ export function SiteHeader({ user }: SiteHeaderProps = {}) {
               My account
             </ButtonLink>
             <ButtonLink href={dashboardPathForRole(user.role)} size="sm">
-              Open workspace
+              Open {ROLE_LABELS[user.role]} workspace
               <ArrowUpRight aria-hidden="true" className="size-3.5" />
             </ButtonLink>
           </div>
