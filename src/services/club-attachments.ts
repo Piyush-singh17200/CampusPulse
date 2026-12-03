@@ -71,11 +71,15 @@ function verifyMagicBytes(bytes: Uint8Array, mimeType: string): boolean {
   return false;
 }
 
-export async function uploadClubAttachments(
-  actor: AuthenticatedActor,
-  clubId: string,
-  files: File[],
-) {
+export type PreparedClubAttachment = {
+  storageKey: string;
+  fileName: string;
+  mimeType: string;
+  byteSize: number;
+  bytes: Uint8Array;
+};
+
+export async function prepareClubAttachments(files: File[]): Promise<PreparedClubAttachment[]> {
   const nonEmpty = files.filter((file) => file && file.size > 0);
   if (!nonEmpty.length) {
     return [];
@@ -85,6 +89,49 @@ export async function uploadClubAttachments(
     throw new InvalidInputError(
       `Attach at most ${MAX_CLUB_ATTACHMENTS_PER_CLUB} supporting files per submission.`,
     );
+  }
+
+  const prepared: PreparedClubAttachment[] = [];
+  for (const file of nonEmpty) {
+    if (file.size > MAX_CLUB_ATTACHMENT_BYTES) {
+      throw new InvalidInputError(
+        `"${file.name}" exceeds the ${Math.round(MAX_CLUB_ATTACHMENT_BYTES / (1024 * 1024))} MB limit.`,
+      );
+    }
+
+    const mimeSpec = ALLOWED_MIME_MAP[file.type];
+    if (!mimeSpec) {
+      throw new InvalidInputError(
+        `Unsupported file type for "${file.name}". Allowed: PDF, PNG, JPEG, WebP, or TXT.`,
+      );
+    }
+
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (!verifyMagicBytes(bytes, file.type)) {
+      throw new InvalidInputError(`"${file.name}" does not match its declared file format.`);
+    }
+
+    prepared.push({
+      storageKey: `club-${randomUUID()}.${mimeSpec.ext}`,
+      fileName: sanitizeFileName(file.name),
+      mimeType: file.type,
+      byteSize: bytes.byteLength,
+      bytes,
+    });
+  }
+
+  return prepared;
+}
+
+export async function uploadClubAttachments(
+  actor: AuthenticatedActor,
+  clubId: string,
+  files: File[],
+  prevalidated?: PreparedClubAttachment[],
+) {
+  const prepared = prevalidated ?? (await prepareClubAttachments(files));
+  if (!prepared.length) {
+    return [];
   }
 
   const club = await prisma.club.findFirst({
@@ -116,48 +163,13 @@ export async function uploadClubAttachments(
   const existingCount = await prisma.clubAttachment.count({
     where: { clubId: club.id, deletedAt: null },
   });
-  if (existingCount + nonEmpty.length > MAX_CLUB_ATTACHMENTS_PER_CLUB) {
+  if (existingCount + prepared.length > MAX_CLUB_ATTACHMENTS_PER_CLUB) {
     throw new InvalidInputError(
       `A club can have at most ${MAX_CLUB_ATTACHMENTS_PER_CLUB} active attachments.`,
     );
   }
 
   const storage = getPosterStorage();
-  const prepared: Array<{
-    storageKey: string;
-    fileName: string;
-    mimeType: string;
-    byteSize: number;
-    bytes: Uint8Array;
-  }> = [];
-
-  for (const file of nonEmpty) {
-    if (file.size > MAX_CLUB_ATTACHMENT_BYTES) {
-      throw new InvalidInputError(
-        `"${file.name}" exceeds the ${Math.round(MAX_CLUB_ATTACHMENT_BYTES / (1024 * 1024))} MB limit.`,
-      );
-    }
-
-    const mimeSpec = ALLOWED_MIME_MAP[file.type];
-    if (!mimeSpec) {
-      throw new InvalidInputError(
-        `Unsupported file type for "${file.name}". Allowed: PDF, PNG, JPEG, WebP, or TXT.`,
-      );
-    }
-
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    if (!verifyMagicBytes(bytes, file.type)) {
-      throw new InvalidInputError(`"${file.name}" does not match its declared file format.`);
-    }
-
-    prepared.push({
-      storageKey: `club-${randomUUID()}.${mimeSpec.ext}`,
-      fileName: sanitizeFileName(file.name),
-      mimeType: file.type,
-      byteSize: bytes.byteLength,
-      bytes,
-    });
-  }
 
   const storedKeys: string[] = [];
   try {

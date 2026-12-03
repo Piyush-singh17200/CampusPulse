@@ -25,7 +25,7 @@ import {
   updateClubProfile,
 } from "@/services/clubs";
 import { reviewDuplicate } from "@/services/duplicate-events";
-import { uploadClubAttachments } from "@/services/club-attachments";
+import { prepareClubAttachments, uploadClubAttachments } from "@/services/club-attachments";
 import { createEventDraft, transitionEvent, updateEvent } from "@/services/events";
 import {
   markAllNotificationsRead,
@@ -632,15 +632,16 @@ export async function submitClubApplicationAction(
 ): Promise<DashboardActionState> {
   try {
     const user = await limitedActor(RATE_LIMITS.adminWriteUser);
+    const files = formData
+      .getAll("attachments")
+      .filter((entry): entry is File => entry instanceof File && entry.size > 0);
+    const prepared = await prepareClubAttachments(files);
     const created = await submitClubApplication(user, {
       name: field(formData, "name"),
       description: nullableField(formData, "description") ?? undefined,
     });
-    const files = formData
-      .getAll("attachments")
-      .filter((entry): entry is File => entry instanceof File && entry.size > 0);
-    if (files.length) {
-      await uploadClubAttachments(user, created.id, files);
+    if (prepared.length) {
+      await uploadClubAttachments(user, created.id, files, prepared);
     }
     revalidatePath("/student");
     revalidatePath("/student/clubs");
@@ -659,16 +660,17 @@ export async function resubmitClubApplicationAction(
   try {
     const user = await limitedActor(RATE_LIMITS.adminWriteUser);
     const clubId = field(formData, "clubId");
+    const files = formData
+      .getAll("attachments")
+      .filter((entry): entry is File => entry instanceof File && entry.size > 0);
+    const prepared = await prepareClubAttachments(files);
     await resubmitClubApplication(user, {
       clubId,
       name: field(formData, "name"),
       description: nullableField(formData, "description") ?? undefined,
     });
-    const files = formData
-      .getAll("attachments")
-      .filter((entry): entry is File => entry instanceof File && entry.size > 0);
-    if (files.length) {
-      await uploadClubAttachments(user, clubId, files);
+    if (prepared.length) {
+      await uploadClubAttachments(user, clubId, files, prepared);
     }
     revalidatePath("/student/clubs");
     revalidatePath("/college");
