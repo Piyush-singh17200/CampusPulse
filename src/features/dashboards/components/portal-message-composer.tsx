@@ -1,7 +1,7 @@
 "use client";
 
 import { LoaderCircle, Send } from "lucide-react";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { sendPortalMessageAction } from "@/features/dashboards/actions";
@@ -111,18 +111,18 @@ export function PortalMessageComposer({
 }) {
   const scopeOptions = SCOPE_OPTIONS_BY_ROLE[role];
   const [scope, setScope] = useState(scopeOptions[0]?.value ?? "COLLEGE_ADMINS");
+  const formRef = useRef<HTMLFormElement>(null);
   const [state, formAction, pending] = useActionState(
-    sendPortalMessageAction,
+    async (prev: typeof initialDashboardActionState, formData: FormData) => {
+      const result = await sendPortalMessageAction(prev, formData);
+      if (result.status === "success") {
+        formRef.current?.reset();
+        notifyPortalSync();
+      }
+      return result;
+    },
     initialDashboardActionState,
   );
-  const formRef = useRef<HTMLFormElement>(null);
-
-  useEffect(() => {
-    if (state.status === "success") {
-      formRef.current?.reset();
-      notifyPortalSync();
-    }
-  }, [state.status]);
 
   const activeSpec = scopeOptions.find((item) => item.value === scope) ?? scopeOptions[0];
   const needs = activeSpec?.needs;

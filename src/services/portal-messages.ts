@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { z } from "zod";
 
 import type { PortalMessageCategory } from "@/generated/prisma/enums";
@@ -429,14 +430,14 @@ export async function markAllPortalMessagesRead(actor: AuthenticatedActor) {
   });
 }
 
-export async function getUnreadPortalMessagesCount(userId: string): Promise<number> {
+export const getUnreadPortalMessagesCount = cache(async (userId: string): Promise<number> => {
   if (!uuidSchema.safeParse(userId).success) {
     return 0;
   }
   return prisma.portalMessage.count({
     where: { recipientId: userId, readAt: null },
   });
-}
+});
 
 export async function getPortalMessageComposerOptions(actor: AuthenticatedActor) {
   assertActorActive(actor);
