@@ -1,7 +1,6 @@
 import { ArrowDown, ArrowUpRight, Bot, Search, ShieldCheck, Sparkles, Zap } from "lucide-react";
 import Link from "next/link";
 
-import { ButtonLink } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
 import type { UserRole } from "@/generated/prisma/enums";
 import { ProductPreview } from "@/features/landing/components/product-preview";
@@ -23,19 +22,14 @@ export type HeroSectionProps = {
 export function HeroSection({ user }: HeroSectionProps = {}) {
   return (
     <section id="top" className="relative overflow-hidden border-b border-line bg-canvas">
-      <div className="section-grid pointer-events-none absolute inset-0 opacity-55" />
-      <div className="pointer-events-none absolute -left-32 top-12 size-[28rem] rounded-full bg-signal/10 blur-3xl" />
-      <div className="pointer-events-none absolute -right-24 top-10 size-[34rem] rounded-full border border-line/70 bg-forest/5" />
-      <div className="pointer-events-none absolute -right-10 top-32 size-[20rem] rounded-full border border-line/70" />
+      <div className="section-grid pointer-events-none absolute inset-0 opacity-50" />
+      <div className="pointer-events-none absolute -left-32 top-8 size-[28rem] rounded-full bg-signal/10 blur-3xl" />
+      <div className="pointer-events-none absolute -right-24 top-6 size-[34rem] rounded-full border border-line/60 bg-forest/5" />
+      <div className="pointer-events-none absolute -right-10 top-28 size-[20rem] rounded-full border border-line/60" />
 
-      <Container className="relative grid gap-12 py-12 sm:py-16 lg:grid-cols-[0.94fr_1.06fr] lg:items-center lg:gap-14 lg:py-20 xl:gap-20">
+      <Container className="relative grid gap-10 py-10 sm:py-14 md:grid-cols-[0.94fr_1.06fr] md:items-center md:gap-10 lg:gap-14 lg:py-16 xl:gap-18">
         <div className="min-w-0 animate-rise">
-          <div className="inline-flex items-center gap-2 rounded-full border border-signal/35 bg-signal-soft/60 px-3.5 py-1.5 text-[11px] font-bold tracking-[0.04em] text-signal-dark dark:text-signal">
-            <Zap className="size-3.5" aria-hidden="true" />
-            <span>AI-Powered Campus Coordination</span>
-          </div>
-
-          <h1 className="mt-6 max-w-[13ch] text-balance font-display text-[clamp(3.1rem,7.2vw,5.75rem)] leading-[0.92] tracking-[-0.04em] text-ink">
+          <h1 className="max-w-[13ch] text-balance font-display text-[clamp(2.9rem,6.5vw,5.4rem)] leading-[0.92] tracking-[-0.04em] text-ink">
             Discover Your
             <span className="mt-1 block bg-gradient-to-r from-[#e11d48] via-[#f97316] to-[#f59e0b] bg-clip-text text-transparent">
               Campus Pulse
@@ -43,8 +37,8 @@ export function HeroSection({ user }: HeroSectionProps = {}) {
             <span className="mt-1 block">Today</span>
           </h1>
 
-          <p className="mt-6 max-w-xl text-[15px] leading-7 text-muted sm:text-base">
-            Real-time event discovery, instant QR check-in, and AI-powered recommendations across
+          <p className="mt-5 max-w-lg text-[15px] leading-7 text-muted sm:text-base">
+            Real-time event discovery, instant QR check-in, and smart recommendations across
             students, clubs, colleges, and platform governance.
           </p>
 
@@ -57,7 +51,7 @@ export function HeroSection({ user }: HeroSectionProps = {}) {
                   : "/register"
             }
             method="get"
-            className="mt-7 flex max-w-lg flex-col gap-2.5 sm:flex-row"
+            className="mt-6 flex max-w-lg flex-col gap-2.5 sm:flex-row"
           >
             <div className="relative flex-1">
               <Search
@@ -67,7 +61,7 @@ export function HeroSection({ user }: HeroSectionProps = {}) {
               <input
                 type="search"
                 name="q"
-                placeholder="Search campus events, clubs, or workshops…"
+                placeholder="Search events, clubs, or workshops…"
                 className="h-12 w-full rounded-xl border border-line-strong bg-paper pl-10 pr-4 text-sm text-ink shadow-card placeholder:text-muted/70 focus:border-forest focus:outline-none"
               />
             </div>
@@ -80,25 +74,34 @@ export function HeroSection({ user }: HeroSectionProps = {}) {
             </button>
           </form>
 
-          <div className="mt-5 flex flex-wrap items-center gap-3">
+          <div className="mt-5 flex flex-wrap items-center gap-5 text-[13px] font-semibold">
             {user ? (
-              <ButtonLink href={dashboardPathForRole(user.role)} variant="outline" size="md">
-                Open {ROLE_LABELS[user.role]} workspace
-                <ArrowUpRight aria-hidden="true" className="size-4" />
-              </ButtonLink>
+              <Link
+                href={dashboardPathForRole(user.role)}
+                className="inline-flex items-center gap-1.5 text-forest transition-colors hover:text-ink"
+              >
+                <span>Open {ROLE_LABELS[user.role]} workspace</span>
+                <ArrowUpRight aria-hidden="true" className="size-3.5" />
+              </Link>
             ) : (
-              <ButtonLink href="/login" variant="outline" size="md">
-                Sign in
-                <ArrowUpRight aria-hidden="true" className="size-4" />
-              </ButtonLink>
+              <Link
+                href="/login"
+                className="inline-flex items-center gap-1.5 text-ink transition-colors hover:text-forest"
+              >
+                <span>Sign in</span>
+                <ArrowUpRight aria-hidden="true" className="size-3.5" />
+              </Link>
             )}
-            <ButtonLink href="#platform" variant="ghost" size="md">
-              See the platform
-              <ArrowDown aria-hidden="true" className="size-4" />
-            </ButtonLink>
+            <a
+              href="#platform"
+              className="inline-flex items-center gap-1.5 text-muted transition-colors hover:text-ink"
+            >
+              <span>See the platform</span>
+              <ArrowDown aria-hidden="true" className="size-3.5" />
+            </a>
           </div>
 
-          <ul className="mt-7 flex flex-wrap gap-x-6 gap-y-2.5">
+          <ul className="mt-6 flex flex-wrap gap-x-6 gap-y-2.5 border-t border-line/70 pt-5">
             {assurances.map(({ label, icon: Icon }) => (
               <li
                 key={label}
@@ -111,7 +114,7 @@ export function HeroSection({ user }: HeroSectionProps = {}) {
           </ul>
 
           {user ? (
-            <p className="mt-6 border-t border-line pt-4 text-[11px] leading-5 text-muted">
+            <p className="mt-4 text-[11px] leading-5 text-muted">
               Signed in as <span className="font-bold text-ink">{user.name}</span> (
               {ROLE_LABELS[user.role]}).{" "}
               <Link
@@ -119,13 +122,6 @@ export function HeroSection({ user }: HeroSectionProps = {}) {
                 className="font-bold text-ink underline decoration-line-strong underline-offset-4 transition-colors hover:text-forest"
               >
                 View account
-              </Link>{" "}
-              or{" "}
-              <Link
-                href={dashboardPathForRole(user.role)}
-                className="font-bold text-forest underline decoration-forest underline-offset-4 transition-colors hover:text-signal-dark"
-              >
-                Open {ROLE_LABELS[user.role]} workspace →
               </Link>
             </p>
           ) : null}
