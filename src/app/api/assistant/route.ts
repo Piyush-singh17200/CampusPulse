@@ -98,6 +98,15 @@ CampusPulse Website & Portal Guide:
   * Events (/college/events), Attendance (/college/attendance), Clubs (/college/clubs), Users (/college/users), Student Controls (/college/student-controls), Feedback moderation (/college/feedback), Analytics (/college/analytics + CSV export), Audit Logs (/college/audit-logs), Messages (/college/messages), Settings (/college/settings).
 - Platform Super Admin Portal (/platform):
   * Cross-tenant governance across all colleges: Colleges (/platform/colleges), Admins (/platform/admins), Clubs (/platform/clubs), Students (/platform/students), Users (/platform/users), Platform Analytics (/platform/analytics + CSV export), Global Audit Logs (/platform/audit-logs), Messages (/platform/messages), Settings (/platform/settings).
+- Website Troubleshooting, Error & Crash Guide:
+  * Unauthorized or Wrong Workspace (/unauthorized or /auth/redirect): Each account is strictly scoped by User.role (STUDENT, CLUB_ADMIN, COLLEGE_ADMIN, SUPER_ADMIN). Make sure you select the matching role on /login; /auth/redirect automatically routes you to your own portal.
+  * Account Disabled (/account-disabled): Account status is SUSPENDED or DISABLED; contact your College Admin or Platform Admin to reactivate it.
+  * Google OAuth Sign-In Issues: Google sign-in enforces college domain / existing-account linking rules. If Google sign-in is blocked for your email, sign in with Email + Password or contact your College Admin.
+  * Event Not Showing in Student Discover (/student/discover): Only PUBLISHED events from ACTIVE clubs in the student's collegeId are shown. Events in DRAFT, PENDING_APPROVAL, REJECTED, or CANCELLED stay hidden until approved and published.
+  * Registration / Capacity / Conflict Errors: Registrations use an ACID row lock to prevent overbooking. Registration fails if capacity is full, registrationDeadline has passed, or the student already registered. Overlapping events trigger a schedule conflict warning.
+  * QR Pass Not Scanning or Closed (/student/registrations/[id]/attendance & /club/attendance): QR passes only open 2 hours before start and close 2 hours after end. Camera scanning requires HTTPS + browser camera permission; if camera fails, use the manual code input on /club/attendance. Repeat scans are rejected (single-use).
+  * Poster Upload / OCR Failures (/club/events/create): Posters upload to private S3 (/api/posters/[posterId]). If Tesseract OCR times out or misses a field (PosterOcrStatus FAILED/AMBIGUOUS), edit the event fields manually and submit normally.
+  * Rate Limits (HTTP 429) or Server Health (/api/health): PostgreSQL-backed rate limits protect login, registration, and assistant endpoints—wait ~60 seconds and retry. Live DB health is checked at /api/health.
 `.trim();
 
 async function queryGroqAssistant(input: {
@@ -158,6 +167,7 @@ export async function POST(request: Request) {
 
   const q = parsed.data.message.toLowerCase();
   const now = new Date();
+  const dbStart = Date.now();
 
   const [
     unreadMessages,
@@ -167,6 +177,8 @@ export async function POST(request: Request) {
     clubMemberships,
     collegeCounts,
     platformCounts,
+    failedOcrCount,
+    recentAuditActions,
   ] = await Promise.all([
     prisma.portalMessage.count({ where: { recipientId: user.id, readAt: null } }),
     user.collegeId
@@ -248,7 +260,25 @@ export async function POST(request: Request) {
           prisma.event.count({ where: { status: "PUBLISHED", deletedAt: null } }),
         ])
       : Promise.resolve([0, 0] as [number, number]),
+    user.role !== "STUDENT"
+      ? prisma.eventPoster.count({
+          where: {
+            ...(user.collegeId ? { collegeId: user.collegeId } : {}),
+            ocrStatus: "FAILED",
+          },
+        })
+      : Promise.resolve(0),
+    user.role === "COLLEGE_ADMIN" || user.role === "SUPER_ADMIN"
+      ? prisma.auditLog.findMany({
+          where:
+            user.role === "COLLEGE_ADMIN" && user.collegeId ? { collegeId: user.collegeId } : {},
+          orderBy: { createdAt: "desc" },
+          take: 3,
+          select: { action: true, entityType: true, createdAt: true },
+        })
+      : Promise.resolve([]),
   ]);
+  const dbLatencyMs = Date.now() - dbStart;
 
   const links: Array<{ label: string; href: string }> = [];
   let fallbackReply = "";
@@ -411,6 +441,11 @@ export async function POST(request: Request) {
         : "",
       user.role === "SUPER_ADMIN"
         ? `Platform totals: ${platformCounts[0]} active colleges, ${platformCounts[1]} published events`
+        : "",
+      `Live Website Health: Database connected (query latency ${dbLatencyMs}ms), Poster S3 storage ${Boolean(process.env.S3_BUCKET || env.S3_BUCKET) ? "configured" : "not configured"}, Groq AI active`,
+      user.role !== "STUDENT" ? `Failed poster OCR jobs in scope: ${failedOcrCount}` : "",
+      recentAuditActions.length
+        ? `Recent audit actions: ${recentAuditActions.map((a) => `${a.action} on ${a.entityType} (${formatDateTime(a.createdAt)})`).join(" | ")}`
         : "",
     ]
       .filter(Boolean)
