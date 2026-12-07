@@ -13,7 +13,11 @@ export const dynamic = "force-dynamic";
 
 const historyMessageSchema = z.object({
   role: z.enum(["user", "assistant"]),
-  content: z.string().trim().min(1).max(4000),
+  content: z
+    .string()
+    .trim()
+    .min(1)
+    .transform((s) => s.slice(0, 4000)),
 });
 
 const querySchema = z.object({
