@@ -98,6 +98,7 @@ CampusPulse Website & Portal Guide:
   * Events (/college/events), Attendance (/college/attendance), Clubs (/college/clubs), Users (/college/users), Student Controls (/college/student-controls), Feedback moderation (/college/feedback), Analytics (/college/analytics + CSV export), Audit Logs (/college/audit-logs), Messages (/college/messages), Settings (/college/settings).
 - Platform Super Admin Portal (/platform):
   * Cross-tenant governance across all colleges: Colleges (/platform/colleges), Admins (/platform/admins), Clubs (/platform/clubs), Students (/platform/students), Users (/platform/users), Platform Analytics (/platform/analytics + CSV export), Global Audit Logs (/platform/audit-logs), Messages (/platform/messages), Settings (/platform/settings).
+- Voice & Audio: The CampusPulse AI Assistant widget supports live microphone voice input (powered by Groq Whisper transcription) and text-to-speech aloud (via the speaker icon in the top-right header of the assistant window).
 - Website Troubleshooting, Error & Crash Guide:
   * Unauthorized or Wrong Workspace (/unauthorized or /auth/redirect): Each account is strictly scoped by User.role (STUDENT, CLUB_ADMIN, COLLEGE_ADMIN, SUPER_ADMIN). Make sure you select the matching role on /login; /auth/redirect automatically routes you to your own portal.
   * Account Disabled (/account-disabled): Account status is SUSPENDED or DISABLED; contact your College Admin or Platform Admin to reactivate it.

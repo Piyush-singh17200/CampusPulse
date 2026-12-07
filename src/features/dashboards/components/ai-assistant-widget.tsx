@@ -49,12 +49,16 @@ export function AiAssistantWidget() {
     },
   ]);
 
-  const recognitionRef = useRef<InstanceType<SpeechRecognitionCtor> | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const [transcribing, setTranscribing] = useState(false);
   const idCounterRef = useRef(0);
 
   useEffect(() => {
     return () => {
-      recognitionRef.current?.stop();
+      mediaRecorderRef.current?.stop();
+      mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
       }
@@ -131,42 +135,120 @@ export function AiAssistantWidget() {
     }
   }
 
-  function toggleVoiceInput() {
+  async function transcribeAndSend(blob: Blob, mimeType: string) {
+    setTranscribing(true);
+    setVoiceNote("Transcribing voice…");
+    try {
+      const ext = mimeType.includes("mp4") ? "mp4" : mimeType.includes("ogg") ? "ogg" : "webm";
+      const form = new FormData();
+      form.append("audio", new File([blob], `voice.${ext}`, { type: mimeType || "audio/webm" }));
+      const res = await fetch("/api/assistant/transcribe", { method: "POST", body: form });
+      const data = (await res.json()) as { text?: string; error?: string };
+      if (!res.ok || !data.text) {
+        setVoiceNote(
+          data.error ?? "Could not hear clearly. Please try again or type your question.",
+        );
+        return;
+      }
+      setVoiceNote(null);
+      setInput(data.text);
+      await sendMessage(data.text);
+    } catch {
+      setVoiceNote("Network error while transcribing voice. Please try again.");
+    } finally {
+      setTranscribing(false);
+    }
+  }
+
+  async function toggleVoiceInput() {
     if (listening) {
-      recognitionRef.current?.stop();
+      mediaRecorderRef.current?.stop();
       setListening(false);
       return;
     }
 
-    const Ctor = getSpeechRecognitionCtor();
-    if (!Ctor) {
-      setVoiceNote("Voice input is not supported in this browser. Please type your question.");
+    if (transcribing || loading) return;
+
+    if (typeof window !== "undefined" && !window.isSecureContext) {
+      setVoiceNote("Microphone requires HTTPS or localhost.");
+      return;
+    }
+
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      const Ctor = getSpeechRecognitionCtor();
+      if (!Ctor) {
+        setVoiceNote("Voice input is not supported in this browser. Please type your question.");
+        return;
+      }
+      setVoiceNote(null);
+      const recognition = new Ctor();
+      recognition.lang = "en-US";
+      recognition.interimResults = true;
+      recognition.maxAlternatives = 1;
+      recognition.onresult = (event) => {
+        const last = event.results[event.results.length - 1];
+        const transcript = last?.[0]?.transcript ?? "";
+        if (transcript) setInput(transcript);
+      };
+      recognition.onerror = () => {
+        setListening(false);
+        setVoiceNote("Could not capture microphone audio. Check microphone permissions.");
+      };
+      recognition.onend = () => setListening(false);
+      setListening(true);
+      recognition.start();
       return;
     }
 
     setVoiceNote(null);
-    const recognition = new Ctor();
-    recognition.lang = "en-US";
-    recognition.interimResults = true;
-    recognition.maxAlternatives = 1;
-    recognition.onresult = (event) => {
-      const last = event.results[event.results.length - 1];
-      const transcript = last?.[0]?.transcript ?? "";
-      if (transcript) {
-        setInput(transcript);
-      }
-    };
-    recognition.onerror = () => {
-      setListening(false);
-      setVoiceNote("Could not capture microphone audio. Check microphone permissions.");
-    };
-    recognition.onend = () => {
-      setListening(false);
-    };
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+      audioChunksRef.current = [];
 
-    recognitionRef.current = recognition;
-    setListening(true);
-    recognition.start();
+      const preferredMime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+        ? "audio/webm;codecs=opus"
+        : MediaRecorder.isTypeSupported("audio/webm")
+          ? "audio/webm"
+          : "";
+      const recorder = preferredMime
+        ? new MediaRecorder(stream, { mimeType: preferredMime })
+        : new MediaRecorder(stream);
+      mediaRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
+        }
+      };
+
+      recorder.onstop = () => {
+        stream.getTracks().forEach((track) => track.stop());
+        mediaStreamRef.current = null;
+        const chunks = audioChunksRef.current;
+        audioChunksRef.current = [];
+        if (chunks.length > 0) {
+          const mime = recorder.mimeType || "audio/webm";
+          void transcribeAndSend(new Blob(chunks, { type: mime }), mime);
+        }
+      };
+
+      recorder.start();
+      setListening(true);
+      setVoiceNote("Listening… click the mic again to send.");
+    } catch (error) {
+      const name = error instanceof DOMException ? error.name : "";
+      if (name === "NotAllowedError" || name === "SecurityError") {
+        setVoiceNote(
+          "Microphone access was denied. Allow mic permission in your browser address bar.",
+        );
+      } else if (name === "NotFoundError") {
+        setVoiceNote("No microphone was found on this device.");
+      } else {
+        setVoiceNote("Could not start microphone recording. Check mic permissions and retry.");
+      }
+      setListening(false);
+    }
   }
 
   return (
@@ -269,20 +351,33 @@ export function AiAssistantWidget() {
               <button
                 type="button"
                 onClick={toggleVoiceInput}
-                aria-label={listening ? "Stop voice input" : "Start voice input"}
+                disabled={loading || transcribing}
+                aria-label={listening ? "Stop and send voice input" : "Start voice input"}
                 className={cn(
-                  "flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-md border",
+                  "flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-md border disabled:opacity-60",
                   listening
                     ? "border-signal bg-signal text-paper"
                     : "border-line-strong bg-canvas text-ink hover:border-forest",
                 )}
               >
-                {listening ? <MicOff className="size-4" /> : <Mic className="size-4" />}
+                {transcribing ? (
+                  <LoaderCircle className="size-4 animate-spin" />
+                ) : listening ? (
+                  <MicOff className="size-4" />
+                ) : (
+                  <Mic className="size-4" />
+                )}
               </button>
               <input
                 value={input}
                 onChange={(event) => setInput(event.target.value)}
-                placeholder={listening ? "Listening..." : "Ask anything..."}
+                placeholder={
+                  transcribing
+                    ? "Transcribing voice..."
+                    : listening
+                      ? "Listening... click mic to send"
+                      : "Ask anything..."
+                }
                 maxLength={600}
                 className="h-9 min-w-0 flex-1 rounded-md border border-line-strong bg-paper px-3 text-xs text-ink focus:border-forest focus:outline-none"
               />
