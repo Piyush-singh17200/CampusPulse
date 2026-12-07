@@ -11,8 +11,10 @@ import { POSTER_MAX_BYTES, validatePosterImage } from "@/server/posters/image";
 import {
   correctAttendance,
   issueAttendanceQr,
+  issueCollegeEventCheckInQr,
   markAttendance,
   scanAttendance,
+  studentScanEventCheckInQr,
 } from "@/services/attendance";
 import { moderateFeedback, submitFeedback, updateFeedback } from "@/services/feedback";
 import { changeCollegeStatus, createCollege, updateCollegeSettings } from "@/services/colleges";
@@ -783,6 +785,73 @@ export async function scanAttendanceAction(formData: FormData): Promise<Dashboar
     return {
       status: "success",
       message: `${result.studentName} checked in successfully.`,
+      data: {
+        scan: {
+          studentName: result.studentName,
+          rollNumber: result.rollNumber,
+          eventTitle: result.eventTitle,
+          checkedInAt: result.checkedInAt.toISOString(),
+        },
+      },
+    };
+  } catch (error) {
+    return errorState(error);
+  }
+}
+
+/**
+ * Generates an event check-in QR code for College Administration so students
+ * can scan it with their own device camera.
+ */
+export async function issueCollegeEventCheckInQrAction(
+  _previous: DashboardActionState,
+  formData: FormData,
+): Promise<DashboardActionState> {
+  try {
+    const user = await limitedActor(RATE_LIMITS.attendanceWriteUser);
+    const eventId = field(formData, "eventId");
+    const issued = await issueCollegeEventCheckInQr(user, eventId);
+    revalidatePath("/college/attendance");
+    revalidatePath(`/college/events/${eventId}/attendance`);
+
+    return {
+      status: "success",
+      message: "Event check-in QR generated. Students can scan this QR code with their camera.",
+      data: {
+        qr: {
+          qrDataUrl: issued.qrDataUrl,
+          payload: issued.payload,
+          expiresAt: issued.expiresAt.toISOString(),
+        },
+      },
+    };
+  } catch (error) {
+    return errorState(error);
+  }
+}
+
+/**
+ * Verifies the College Admin event check-in QR code scanned by a student's
+ * camera and records the student's attendance.
+ */
+export async function studentScanEventCheckInAction(
+  formData: FormData,
+): Promise<DashboardActionState> {
+  try {
+    const user = await limitedActor(RATE_LIMITS.attendanceScanUser);
+    const registrationId = field(formData, "registrationId");
+    const result = await studentScanEventCheckInQr(user, {
+      registrationId,
+      token: field(formData, "token"),
+    });
+    revalidatePath("/student/registrations");
+    revalidatePath(`/student/registrations/${registrationId}/attendance`);
+    revalidatePath("/college/attendance");
+    revalidatePath("/club/attendance");
+
+    return {
+      status: "success",
+      message: `Checked in to ${result.eventTitle}.`,
       data: {
         scan: {
           studentName: result.studentName,

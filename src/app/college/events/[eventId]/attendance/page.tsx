@@ -7,7 +7,7 @@ import { StatusBadge } from "@/components/dashboard/status-badge";
 import { buttonStyles } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/states";
 import { AttendanceCorrectionForm } from "@/features/dashboards/components/attendance-correction-form";
-import { QrScanner } from "@/features/dashboards/components/qr-scanner";
+import { AttendanceQrPanel } from "@/features/dashboards/components/attendance-qr-panel";
 import { formatDateTime } from "@/lib/format";
 import { requireAnyDashboardRole } from "@/server/auth/page-guard";
 import { getCollegeEventAttendance } from "@/server/dashboards/queries";
@@ -148,7 +148,16 @@ export default async function CollegeEventAttendancePage({
               . {windowOpen ? "Open now." : "Closed outside this window."}
             </p>
           </div>
-          <QrScanner eventId={event.id} eventTitle={event.title} canScan={windowOpen} />
+          <AttendanceQrPanel
+            mode="college-event"
+            eventId={event.id}
+            timezone="Asia/Kolkata"
+            disabledReason={
+              windowOpen
+                ? null
+                : `Check-in window is closed. QR generation opens at ${formatDateTime(window.opensAt)} and closes at ${formatDateTime(window.closesAt)}.`
+            }
+          />
         </SectionCard>
 
         <SectionCard

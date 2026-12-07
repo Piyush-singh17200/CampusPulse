@@ -6,7 +6,7 @@ import { StatusBadge } from "@/components/dashboard/status-badge";
 import { buttonStyles } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/states";
 import { AttendanceCorrectionForm } from "@/features/dashboards/components/attendance-correction-form";
-import { QrScanner } from "@/features/dashboards/components/qr-scanner";
+import { AttendanceQrPanel } from "@/features/dashboards/components/attendance-qr-panel";
 import { formatDateTime } from "@/lib/format";
 import { requireDashboardRole } from "@/server/auth/page-guard";
 import { getCollegeAttendanceWorkspace } from "@/server/dashboards/queries";
@@ -150,10 +150,19 @@ export default async function CollegeMarkAttendancePage({
 
       <div className="grid gap-6 xl:grid-cols-[0.95fr_1.05fr]">
         <SectionCard
-          title="Camera QR & manual check-in"
-          description={`Check-in window: ${formatDateTime(window.opensAt)} to ${formatDateTime(window.closesAt)}`}
+          title="Generate event check-in QR"
+          description={`Display this QR code for students to scan with their camera (${formatDateTime(window.opensAt)} to ${formatDateTime(window.closesAt)}).`}
         >
-          <QrScanner eventId={event.id} eventTitle={event.title} canScan={windowOpen} />
+          <AttendanceQrPanel
+            mode="college-event"
+            eventId={event.id}
+            timezone="Asia/Kolkata"
+            disabledReason={
+              windowOpen
+                ? null
+                : `Check-in window is closed. QR generation opens at ${formatDateTime(window.opensAt)} and closes at ${formatDateTime(window.closesAt)}.`
+            }
+          />
         </SectionCard>
 
         <SectionCard

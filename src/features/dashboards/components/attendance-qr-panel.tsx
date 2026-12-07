@@ -5,7 +5,10 @@ import { useActionState, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { ActionMessage } from "@/features/dashboards/components/action-form";
-import { issueAttendanceQrAction } from "@/features/dashboards/actions";
+import {
+  issueAttendanceQrAction,
+  issueCollegeEventCheckInQrAction,
+} from "@/features/dashboards/actions";
 import {
   initialDashboardActionState,
   type DashboardActionState,
@@ -14,15 +17,20 @@ import { formatDateTime } from "@/lib/format";
 
 export function AttendanceQrPanel({
   registrationId,
+  eventId,
+  mode = "student",
   timezone,
   disabledReason,
 }: {
-  registrationId: string;
+  registrationId?: string;
+  eventId?: string;
+  mode?: "student" | "college-event";
   timezone: string;
   disabledReason?: string | null;
 }) {
+  const isCollegeEventMode = mode === "college-event";
   const [state, formAction, pending] = useActionState<DashboardActionState, FormData>(
-    issueAttendanceQrAction,
+    isCollegeEventMode ? issueCollegeEventCheckInQrAction : issueAttendanceQrAction,
     initialDashboardActionState,
   );
   const [copied, setCopied] = useState(false);
@@ -48,17 +56,31 @@ export function AttendanceQrPanel({
         </p>
       ) : (
         <form action={formAction} className="space-y-3">
-          <input type="hidden" name="registrationId" value={registrationId} />
+          {isCollegeEventMode ? (
+            <input type="hidden" name="eventId" value={eventId ?? ""} />
+          ) : (
+            <input type="hidden" name="registrationId" value={registrationId ?? ""} />
+          )}
           <Button type="submit" variant="signal" size="md" disabled={pending}>
             {pending ? (
               <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
             ) : (
               <QrCode aria-hidden="true" className="size-4" />
             )}
-            {pending ? "Generating QR…" : qr ? "Refresh attendance QR" : "Show attendance QR"}
+            {pending
+              ? "Generating QR…"
+              : isCollegeEventMode
+                ? qr
+                  ? "Refresh event check-in QR"
+                  : "Generate event check-in QR"
+                : qr
+                  ? "Refresh attendance QR"
+                  : "Show attendance QR"}
           </Button>
           <p className="text-[11px] leading-5 text-muted">
-            Each refresh rotates the code. The previous QR stops working immediately.
+            {isCollegeEventMode
+              ? "College Administration generates this event QR so students can scan it with their own camera."
+              : "Each refresh rotates the code. The previous QR stops working immediately."}
           </p>
           <ActionMessage state={state} />
         </form>
@@ -82,7 +104,9 @@ export function AttendanceQrPanel({
                   QR ready
                 </p>
                 <p className="mt-1 text-sm font-semibold leading-6 text-ink">
-                  Show this code to an authorized organizer at the event entrance.
+                  {isCollegeEventMode
+                    ? "Display this QR code so registered students can scan it with their camera."
+                    : "Show this code to an authorized organizer at the event entrance."}
                 </p>
                 <p className="mt-1 text-xs leading-5 text-muted">
                   Valid until {formatDateTime(new Date(qr.expiresAt), timezone)}.

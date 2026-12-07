@@ -6,18 +6,23 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { scanAttendanceAction } from "@/features/dashboards/actions";
+import { scanAttendanceAction, studentScanEventCheckInAction } from "@/features/dashboards/actions";
 import type { DashboardActionState } from "@/features/dashboards/types";
 
 export function QrScanner({
   eventId,
+  registrationId,
+  mode = "organizer",
   eventTitle,
   canScan,
 }: {
-  eventId: string;
+  eventId?: string;
+  registrationId?: string;
+  mode?: "organizer" | "student-checkin";
   eventTitle: string;
   canScan: boolean;
 }) {
+  const isStudentMode = mode === "student-checkin";
   const router = useRouter();
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -68,9 +73,15 @@ export function QrScanner({
 
       try {
         const formData = new FormData();
-        formData.set("eventId", eventId);
+        if (isStudentMode) {
+          formData.set("registrationId", registrationId ?? "");
+        } else {
+          formData.set("eventId", eventId ?? "");
+        }
         formData.set("token", token);
-        const next = await scanAttendanceAction(formData);
+        const next = isStudentMode
+          ? await studentScanEventCheckInAction(formData)
+          : await scanAttendanceAction(formData);
         setResult(next);
 
         if (next.status === "success") {
@@ -87,7 +98,7 @@ export function QrScanner({
         setSubmitting(false);
       }
     },
-    [canScan, eventId, router],
+    [canScan, eventId, isStudentMode, registrationId, router],
   );
 
   async function requestCameraStream(): Promise<MediaStream> {
@@ -251,12 +262,13 @@ export function QrScanner({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-forest">
-              QR-only check-in
+              {isStudentMode ? "Student QR check-in" : "QR-only check-in"}
             </p>
             <p className="mt-1 text-sm font-semibold text-ink">{eventTitle}</p>
             <p className="mt-1 text-xs leading-5 text-muted">
-              Scans QR codes only (no face recognition, biometrics, or video recording). Point the
-              camera at a student&apos;s CampusPulse QR pass or scan a QR image.
+              {isStudentMode
+                ? "Open your camera to scan the College Admin's Event Check-In QR code (QR codes only, no face or video data is stored)."
+                : "Scans QR codes only (no face recognition, biometrics, or video recording). Point the camera at a student's CampusPulse QR pass or scan a QR image."}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -347,7 +359,11 @@ export function QrScanner({
             maxLength={256}
             required
             disabled={!canScan || submitting}
-            placeholder="Paste the student's CampusPulse attendance code"
+            placeholder={
+              isStudentMode
+                ? "Paste the College Admin's event check-in code"
+                : "Paste the student's CampusPulse attendance code"
+            }
             className="mt-1.5 w-full rounded-md border border-line-strong bg-paper px-3 py-2 font-mono text-[11px] leading-5 text-ink outline-none transition focus:border-forest focus:ring-2 focus:ring-forest/15 disabled:opacity-60"
           />
         </label>
@@ -361,8 +377,9 @@ export function QrScanner({
             {submitting ? "Checking code…" : "Check manual code"}
           </Button>
           <p className="text-[11px] leading-5 text-muted">
-            Camera unavailable? Use the authorized registration list below to record attendance with
-            a reason.
+            {isStudentMode
+              ? "Camera unavailable? Ask the College Admin for the manual event check-in code or use Scan QR image above."
+              : "Camera unavailable? Use the authorized registration list below to record attendance with a reason."}
           </p>
         </div>
       </form>

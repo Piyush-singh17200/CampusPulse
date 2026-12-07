@@ -3,6 +3,7 @@ import "server-only";
 import QRCode from "qrcode";
 import { z } from "zod";
 
+import { env } from "@/config/env";
 import { prisma } from "@/server/db/client";
 import { writeAuditLog } from "@/server/db/audit";
 import { createNotifications } from "@/server/db/notifications";
@@ -24,7 +25,9 @@ import { revokeAttendanceCredentialsForRegistration } from "@/services/attendanc
 import {
   attendanceTokenHash,
   createAttendanceToken,
+  createEventCheckInPayload,
   parseAttendanceToken,
+  verifyEventCheckInPayload,
 } from "@/lib/attendance-token";
 import { parseServiceInput, uuidSchema } from "@/services/validation";
 import { REGISTRATION_TRANSITIONS } from "@/services/registrations";
@@ -668,5 +671,233 @@ export async function markAttendance(actor: AuthenticatedActor, input: unknown) 
     });
 
     return tx.eventRegistration.findUniqueOrThrow({ where: { id: registration.id } });
+  });
+}
+
+const studentSelfScanSchema = z.object({
+  registrationId: uuidSchema,
+  token: z.string().trim().min(20).max(512),
+});
+
+/**
+ * Generates an event-wide check-in QR code controlled by College Administration
+ * (or Platform Super Admin) so students can scan it with their own camera.
+ */
+export async function issueCollegeEventCheckInQr(actor: AuthenticatedActor, eventId: string) {
+  assertActorActive(actor);
+  if (actor.role !== "COLLEGE_ADMIN" && !isSuperAdmin(actor)) {
+    throw new ActorNotAuthorizedError("Only College Administration can generate event QR codes.");
+  }
+
+  const validEventId = parseServiceInput(uuidSchema, eventId);
+  const event = await prisma.event.findFirst({
+    where: { id: validEventId, deletedAt: null },
+    select: {
+      id: true,
+      collegeId: true,
+      title: true,
+      startsAt: true,
+      endsAt: true,
+      status: true,
+      club: { select: { name: true, status: true, deletedAt: true } },
+    },
+  });
+
+  if (!event) {
+    throw new DomainError("NOT_FOUND", "The requested event does not exist.", 404);
+  }
+  if (!isSuperAdmin(actor) && actor.collegeId !== event.collegeId) {
+    throw new TenantIsolationError();
+  }
+  if (event.status !== "PUBLISHED") {
+    throw new InvalidTransitionError("Event QR generation is only available for published events.");
+  }
+  if (event.club.status !== "ACTIVE" || event.club.deletedAt) {
+    throw new InvalidTransitionError("The organizing club is not active.");
+  }
+
+  const now = new Date();
+  const window = attendanceWindow(event.startsAt, event.endsAt);
+  if (now < window.opensAt || now > window.closesAt) {
+    throw new InvalidTransitionError(
+      "Event QR generation is open from two hours before the event until two hours after it ends.",
+    );
+  }
+
+  const { payload, expiresAt } = createEventCheckInPayload(
+    {
+      collegeId: event.collegeId,
+      eventId: event.id,
+      expiresAtMs: window.closesAt.getTime(),
+    },
+    env.BETTER_AUTH_SECRET,
+  );
+
+  await runInTransaction(prisma, async (tx) => {
+    await writeAuditLog(tx, {
+      collegeId: event.collegeId,
+      actorUserId: actor.id,
+      action: "ATTENDANCE_CREDENTIAL_ISSUED",
+      entityType: "Event",
+      entityId: event.id,
+      metadata: {
+        scope: "college-admin-event-qr",
+        eventTitle: event.title,
+        expiresAt,
+      },
+    });
+  });
+
+  const qrDataUrl = await QRCode.toDataURL(payload, {
+    errorCorrectionLevel: "M",
+    margin: 2,
+    width: 320,
+    color: { dark: "#143d31", light: "#fffdf8" },
+  });
+
+  return {
+    qrDataUrl,
+    payload,
+    expiresAt,
+    event,
+  };
+}
+
+/**
+ * Verifies a College Admin event check-in QR code scanned by a student's own
+ * camera and marks that student's confirmed registration as ATTENDED.
+ */
+export async function studentScanEventCheckInQr(actor: AuthenticatedActor, input: unknown) {
+  assertStudent(actor);
+  if (!actor.collegeId) {
+    throw new ActorNotAuthorizedError("A student college context is required.");
+  }
+
+  const data = parseServiceInput(studentSelfScanSchema, input);
+  const claims = verifyEventCheckInPayload(data.token, env.BETTER_AUTH_SECRET);
+  if (!claims) {
+    throw new DomainError(
+      "INVALID_INPUT",
+      "This QR code is invalid or expired. Scan the College Admin event QR code.",
+      400,
+    );
+  }
+
+  if (claims.collegeId !== actor.collegeId) {
+    throw new TenantIsolationError();
+  }
+
+  return runInTransaction(prisma, async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "events" WHERE id = ${claims.eventId}::uuid FOR UPDATE`;
+
+    const registration = await tx.eventRegistration.findFirst({
+      where: {
+        id: data.registrationId,
+        collegeId: actor.collegeId!,
+        studentProfile: { userId: actor.id },
+      },
+      include: {
+        studentProfile: {
+          select: {
+            rollNumber: true,
+            user: { select: { id: true, name: true } },
+          },
+        },
+        event: {
+          select: {
+            id: true,
+            title: true,
+            startsAt: true,
+            endsAt: true,
+            status: true,
+            club: { select: { name: true, status: true, deletedAt: true } },
+          },
+        },
+      },
+    });
+
+    if (!registration) {
+      throw new DomainError("NOT_FOUND", "Your registration for this event was not found.", 404);
+    }
+    if (registration.eventId !== claims.eventId) {
+      throw new DomainError(
+        "INVALID_INPUT",
+        "This College Admin QR code is for a different event.",
+        400,
+      );
+    }
+    if (registration.status === "ATTENDED") {
+      throw new DomainError("CONFLICT", "Your attendance has already been recorded.", 409);
+    }
+    if (registration.status !== "CONFIRMED") {
+      throw new InvalidTransitionError(
+        `Check-in is unavailable for a ${registration.status.toLowerCase()} registration.`,
+      );
+    }
+    if (registration.event.status !== "PUBLISHED") {
+      throw new InvalidTransitionError(
+        "Check-in is unavailable because the event is not published.",
+      );
+    }
+    if (registration.event.club.status !== "ACTIVE" || registration.event.club.deletedAt) {
+      throw new InvalidTransitionError("The organizing club is not active.");
+    }
+
+    const now = new Date();
+    const window = attendanceWindow(registration.event.startsAt, registration.event.endsAt);
+    if (now < window.opensAt || now > window.closesAt) {
+      throw new InvalidTransitionError(
+        "Check-in is open from two hours before the event until two hours after it ends.",
+      );
+    }
+
+    const updated = await tx.eventRegistration.updateMany({
+      where: {
+        id: registration.id,
+        collegeId: registration.collegeId,
+        status: "CONFIRMED",
+      },
+      data: {
+        status: "ATTENDED",
+        checkedInAt: now,
+      },
+    });
+
+    if (updated.count !== 1) {
+      throw new DomainError("CONFLICT", "Your registration changed during check-in.", 409);
+    }
+
+    await writeAuditLog(tx, {
+      collegeId: registration.collegeId,
+      actorUserId: actor.id,
+      action: "REGISTRATION_STATUS_CHANGED",
+      entityType: "EventRegistration",
+      entityId: registration.id,
+      metadata: {
+        eventId: registration.eventId,
+        from: "CONFIRMED",
+        to: "ATTENDED",
+        method: "student-qr-scan",
+      },
+    });
+
+    await createNotifications(tx, [
+      {
+        collegeId: registration.collegeId,
+        userId: registration.studentProfile.user.id,
+        type: "ATTENDANCE_UPDATE",
+        title: `Checked in: ${registration.event.title}`,
+        body: "Your QR attendance scan was verified by CampusPulse.",
+        actionUrl: `/student/events/${registration.event.id}`,
+      },
+    ]);
+
+    return {
+      registrationId: registration.id,
+      studentName: registration.studentProfile.user.name,
+      rollNumber: registration.studentProfile.rollNumber,
+      eventTitle: registration.event.title,
+      checkedInAt: now,
+    };
   });
 }

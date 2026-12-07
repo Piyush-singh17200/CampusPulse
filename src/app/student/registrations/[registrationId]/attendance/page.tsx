@@ -6,7 +6,7 @@ import { CalendarDays, Clock3, MapPin } from "lucide-react";
 import { DashboardPageHeader, SectionCard } from "@/components/dashboard/primitives";
 import { StatusBadge } from "@/components/dashboard/status-badge";
 import { buttonStyles } from "@/components/ui/button";
-import { AttendanceQrPanel } from "@/features/dashboards/components/attendance-qr-panel";
+import { QrScanner } from "@/features/dashboards/components/qr-scanner";
 import { formatDateRange, formatDateTime } from "@/lib/format";
 import { requireDashboardRole } from "@/server/auth/page-guard";
 import { getStudentAttendanceView } from "@/services/attendance";
@@ -53,13 +53,19 @@ export default async function StudentAttendancePage({
 
       <div className="grid gap-6 xl:grid-cols-[1fr_0.72fr]">
         <SectionCard
-          title="Attendance QR"
-          description="Generate the code only when you are ready to show it to an organizer."
+          title="Scan attendance QR"
+          description="Open your camera to scan the College Administration event QR code."
         >
-          <AttendanceQrPanel
+          {!canIssue && reason ? (
+            <p className="mb-4 rounded-lg border border-line bg-canvas/70 px-4 py-3 text-sm leading-6 text-muted">
+              {reason}
+            </p>
+          ) : null}
+          <QrScanner
+            mode="student-checkin"
             registrationId={registration.id}
-            timezone={timezone}
-            disabledReason={canIssue ? null : reason}
+            eventTitle={event.title}
+            canScan={canIssue}
           />
         </SectionCard>
 
