@@ -568,7 +568,7 @@ export function DashboardShell({
         <main
           id="dashboard-main"
           tabIndex={-1}
-          className="mx-auto w-full max-w-[1500px] px-4 py-6 focus:outline-none sm:px-6 lg:px-10 lg:py-8"
+          className="mx-auto w-full max-w-[1500px] px-4 pb-24 pt-6 focus:outline-none sm:px-6 lg:px-10 lg:pb-24 lg:pt-8"
         >
           <RoleMismatchNotice roleLabel={roleLabel} />
           {children}
