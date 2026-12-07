@@ -6,6 +6,7 @@ import { prisma } from "@/server/db/client";
 import { writeAuditLog } from "@/server/db/audit";
 import { createNotifications } from "@/server/db/notifications";
 import { runInTransaction } from "@/server/db/transactions";
+import { sendAccountNoticeEmail } from "@/server/email/email-service";
 import { ActorNotAuthorizedError, DomainError } from "@/server/errors";
 import { writeAuthAuditEvent } from "@/server/auth/audit";
 import { revokeAllSessionsForUser } from "@/server/auth/session-revocation";
@@ -26,11 +27,13 @@ export async function changeUserStatus(actor: AuthenticatedActor, input: unknown
   assertActorActive(actor);
   const data = parseServiceInput(changeUserStatusSchema, input);
 
-  return runInTransaction(prisma, async (tx) => {
+  const outcome = await runInTransaction(prisma, async (tx) => {
     const target = await tx.user.findUnique({
       where: { id: data.targetUserId },
       select: {
         id: true,
+        name: true,
+        email: true,
         collegeId: true,
         role: true,
         status: true,
@@ -61,7 +64,7 @@ export async function changeUserStatus(actor: AuthenticatedActor, input: unknown
     }
 
     if (target.status === data.status) {
-      return target;
+      return { updated: target, emailNotice: null };
     }
 
     const updated = await tx.user.update({
@@ -151,6 +154,24 @@ export async function changeUserStatus(actor: AuthenticatedActor, input: unknown
       ]);
     }
 
-    return updated;
+    return {
+      updated,
+      emailNotice: {
+        to: target.email,
+        name: target.name,
+        subject: inboxSubject,
+        body: inboxBody,
+      },
+    };
   });
+
+  if (outcome.emailNotice) {
+    try {
+      await sendAccountNoticeEmail(outcome.emailNotice);
+    } catch {
+      // Best-effort SMTP delivery; in-app inbox message and notification are already committed.
+    }
+  }
+
+  return outcome.updated;
 }

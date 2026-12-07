@@ -62,3 +62,22 @@ export async function sendPasswordResetEmail(input: PasswordResetEmailInput): Pr
     text,
   });
 }
+
+export async function sendAccountNoticeEmail(input: {
+  to: string;
+  name: string;
+  subject: string;
+  body: string;
+}): Promise<void> {
+  if (!isEmailDeliveryConfigured()) {
+    return;
+  }
+
+  const text = [`Hi ${input.name},`, "", input.body, "", "CampusPulse"].join("\n");
+  await getTransporter().sendMail({
+    from: env.EMAIL_FROM,
+    to: input.to,
+    subject: input.subject,
+    text,
+  });
+}

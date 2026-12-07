@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { prisma } from "@/server/db/client";
 import { writeAuditLog } from "@/server/db/audit";
+import { createNotifications } from "@/server/db/notifications";
 import { runInTransaction } from "@/server/db/transactions";
 import { ActorNotAuthorizedError, DomainError } from "@/server/errors";
 import { writeAuthAuditEvent } from "@/server/auth/audit";
@@ -97,6 +98,42 @@ export async function changeUserRole(actor: AuthenticatedActor, input: unknown) 
         revokedCount: revokedSessionCount,
       },
     });
+
+    const inboxHref =
+      data.role === "SUPER_ADMIN"
+        ? "/platform/messages"
+        : data.role === "COLLEGE_ADMIN"
+          ? "/college/messages"
+          : data.role === "CLUB_ADMIN"
+            ? "/club/messages"
+            : "/student/messages";
+    const roleLabel = data.role.replace("_", " ");
+    const messageBody = `Your CampusPulse account role has been updated from ${target.role.replace("_", " ")} to ${roleLabel}. Sign in to access your updated workspace.`;
+
+    await tx.portalMessage.create({
+      data: {
+        collegeId: target.collegeId,
+        senderId: actor.id,
+        recipientId: target.id,
+        category: "NOTICE",
+        subject: `Role Updated: ${roleLabel}`,
+        body: messageBody,
+        actionUrl: inboxHref,
+      },
+    });
+
+    if (target.collegeId) {
+      await createNotifications(tx, [
+        {
+          collegeId: target.collegeId,
+          userId: target.id,
+          type: "SYSTEM",
+          title: `Role Updated: ${roleLabel}`,
+          body: messageBody,
+          actionUrl: inboxHref,
+        },
+      ]);
+    }
 
     return updated;
   });

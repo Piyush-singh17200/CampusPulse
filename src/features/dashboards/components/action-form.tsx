@@ -1,6 +1,7 @@
 "use client";
 
 import { LoaderCircle } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useActionState } from "react";
 import type { ComponentProps, ReactNode } from "react";
 
@@ -178,11 +179,13 @@ export function SelectActionForm({
   size?: ActionSize;
   disabled?: boolean;
 }) {
+  const router = useRouter();
   const [state, formAction, pending] = useActionState(
     async (prev: DashboardActionState, formData: FormData) => {
       const result = await action(prev, formData);
       if (result.status === "success") {
         notifyPortalSync();
+        router.refresh();
       }
       return result;
     },
