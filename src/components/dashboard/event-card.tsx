@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { StatusBadge } from "@/components/dashboard/status-badge";
 import { cn } from "@/lib/cn";
+import { decodeEventAudience, eventAudienceLabel } from "@/lib/event-audience";
 import { formatDate, formatTime } from "@/lib/format";
 import type { DashboardEvent } from "@/server/dashboards/queries";
 
@@ -40,6 +41,7 @@ export function DashboardEventCard({
   className?: string;
 }) {
   const categories = event.categories.map((item) => item.category);
+  const { audience, cleanSummary } = decodeEventAudience(event.summary);
 
   return (
     <article
@@ -72,6 +74,7 @@ export function DashboardEventCard({
 
       <div className="flex flex-1 flex-col p-4 sm:p-5">
         <div className="flex flex-wrap gap-1.5">
+          <Badge variant="outline">{eventAudienceLabel(audience)}</Badge>
           {categories.slice(0, 2).map((category) => (
             <Badge key={category.id} variant="sage">
               {category.name}
@@ -89,8 +92,8 @@ export function DashboardEventCard({
         <p className="mt-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-forest">
           {event.club.name}
         </p>
-        {event.summary && !compact ? (
-          <p className="mt-2 line-clamp-2 text-[13px] leading-6 text-muted">{event.summary}</p>
+        {cleanSummary && !compact ? (
+          <p className="mt-2 line-clamp-2 text-[13px] leading-6 text-muted">{cleanSummary}</p>
         ) : null}
 
         <div className="mt-4 space-y-1.5 text-[12px] text-muted">

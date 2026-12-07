@@ -2,6 +2,8 @@ import "server-only";
 
 import { z } from "zod";
 
+import type { EventStatus } from "@/generated/prisma/enums";
+import { decodeEventAudience } from "@/lib/event-audience";
 import { prisma } from "@/server/db/client";
 import { writeAuditLog } from "@/server/db/audit";
 import { createNotifications } from "@/server/db/notifications";
@@ -451,5 +453,239 @@ export async function getPlatformCollegeAdminsOverview(
       pendingApprovalsCount: a.college ? (pendingMap.get(a.college.id) ?? 0) : 0,
       decisionsCount: a._count.auditLogs,
     })),
+  };
+}
+
+export async function getPlatformLiveTelemetry(actor: AuthenticatedActor) {
+  assertPlatformDashboard(actor);
+  const now = new Date();
+
+  const [activeSessionRows, ongoingEventRows] = await Promise.all([
+    prisma.session.findMany({
+      where: { expiresAt: { gt: now } },
+      select: {
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            role: true,
+            status: true,
+            lastSeenAt: true,
+            college: { select: { shortName: true, name: true } },
+          },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 500,
+    }),
+    prisma.event.findMany({
+      where: {
+        status: "PUBLISHED",
+        deletedAt: null,
+        startsAt: { lte: now },
+        endsAt: { gte: now },
+      },
+      orderBy: { startsAt: "asc" },
+      select: {
+        id: true,
+        title: true,
+        summary: true,
+        startsAt: true,
+        endsAt: true,
+        venueName: true,
+        isOnline: true,
+        capacity: true,
+        college: { select: { id: true, name: true, shortName: true } },
+        club: { select: { id: true, name: true } },
+        registrations: {
+          where: { status: { in: ["CONFIRMED", "ATTENDED"] } },
+          select: {
+            status: true,
+            studentProfile: {
+              select: {
+                user: { select: { role: true } },
+              },
+            },
+          },
+        },
+      },
+    }),
+  ]);
+
+  const uniqueUsers = new Map<
+    string,
+    {
+      id: string;
+      name: string;
+      email: string;
+      role: string;
+      status: string;
+      lastSeenAt: Date | null;
+      collegeName: string;
+    }
+  >();
+
+  for (const row of activeSessionRows) {
+    if (!uniqueUsers.has(row.user.id)) {
+      uniqueUsers.set(row.user.id, {
+        id: row.user.id,
+        name: row.user.name,
+        email: row.user.email,
+        role: row.user.role,
+        status: row.user.status,
+        lastSeenAt: row.user.lastSeenAt,
+        collegeName: row.user.college?.shortName ?? row.user.college?.name ?? "Platform",
+      });
+    }
+  }
+
+  const usersList = Array.from(uniqueUsers.values());
+  const byRole = {
+    SUPER_ADMIN: usersList.filter((u) => u.role === "SUPER_ADMIN").length,
+    COLLEGE_ADMIN: usersList.filter((u) => u.role === "COLLEGE_ADMIN").length,
+    CLUB_ADMIN: usersList.filter((u) => u.role === "CLUB_ADMIN").length,
+    STUDENT: usersList.filter((u) => u.role === "STUDENT").length,
+  };
+
+  const ongoingEvents = ongoingEventRows.map((ev) => {
+    const { audience } = decodeEventAudience(ev.summary);
+    const totalRegistered = ev.registrations.length;
+    const checkedIn = ev.registrations.filter((r) => r.status === "ATTENDED").length;
+    const studentsAttending = ev.registrations.filter(
+      (r) => r.studentProfile.user.role === "STUDENT",
+    ).length;
+    const staffTeachersAdminsAttending =
+      totalRegistered - studentsAttending + (audience === "ADMINS_STAFF_TEACHERS" ? 0 : 0);
+
+    return {
+      id: ev.id,
+      title: ev.title,
+      audience,
+      startsAt: ev.startsAt,
+      endsAt: ev.endsAt,
+      venue: ev.isOnline ? "Online" : ev.venueName,
+      capacity: ev.capacity,
+      collegeName: ev.college.shortName ?? ev.college.name,
+      clubName: ev.club.name,
+      totalRegistered,
+      checkedIn,
+      studentsAttending,
+      staffTeachersAdminsAttending,
+    };
+  });
+
+  return {
+    activeLogins: {
+      total: usersList.length,
+      admins: byRole.SUPER_ADMIN + byRole.COLLEGE_ADMIN + byRole.CLUB_ADMIN,
+      students: byRole.STUDENT,
+      byRole,
+      recentUsers: usersList.slice(0, 12),
+    },
+    ongoingEvents,
+  };
+}
+
+export async function getPlatformEventsOverview(
+  actor: AuthenticatedActor,
+  filters: { search?: string; collegeId?: string; status?: string } = {},
+) {
+  assertPlatformDashboard(actor);
+  const now = new Date();
+  const search = filters.search?.trim() ?? "";
+  const statusFilter = filters.status?.trim() ?? "";
+  const allowedStatuses = new Set<EventStatus>([
+    "DRAFT",
+    "PENDING_APPROVAL",
+    "PUBLISHED",
+    "REJECTED",
+    "CANCELLED",
+    "COMPLETED",
+  ]);
+
+  const [colleges, events] = await Promise.all([
+    prisma.college.findMany({
+      where: { deletedAt: null },
+      select: { id: true, name: true, shortName: true },
+      orderBy: { name: "asc" },
+    }),
+    prisma.event.findMany({
+      where: {
+        deletedAt: null,
+        ...(filters.collegeId ? { collegeId: filters.collegeId } : {}),
+        ...(statusFilter === "ONGOING"
+          ? { status: "PUBLISHED", startsAt: { lte: now }, endsAt: { gte: now } }
+          : allowedStatuses.has(statusFilter as EventStatus)
+            ? { status: statusFilter as EventStatus }
+            : {}),
+        ...(search
+          ? {
+              OR: [
+                { title: { contains: search, mode: "insensitive" } },
+                { venueName: { contains: search, mode: "insensitive" } },
+                { club: { name: { contains: search, mode: "insensitive" } } },
+              ],
+            }
+          : {}),
+      },
+      orderBy: [{ startsAt: "desc" }],
+      take: 100,
+      select: {
+        id: true,
+        title: true,
+        summary: true,
+        status: true,
+        startsAt: true,
+        endsAt: true,
+        registrationDeadline: true,
+        venueName: true,
+        isOnline: true,
+        capacity: true,
+        college: { select: { id: true, name: true, shortName: true } },
+        club: { select: { id: true, name: true, status: true } },
+        registrations: {
+          where: { status: { in: ["CONFIRMED", "ATTENDED"] } },
+          select: {
+            status: true,
+            studentProfile: { select: { user: { select: { role: true } } } },
+          },
+        },
+      },
+    }),
+  ]);
+
+  return {
+    colleges,
+    events: events.map((ev) => {
+      const { audience, cleanSummary } = decodeEventAudience(ev.summary);
+      const totalConfirmedOrAttended = ev.registrations.length;
+      const attendedCount = ev.registrations.filter((r) => r.status === "ATTENDED").length;
+      const studentsCount = ev.registrations.filter(
+        (r) => r.studentProfile.user.role === "STUDENT",
+      ).length;
+      const adminsStaffCount = totalConfirmedOrAttended - studentsCount;
+      const isOngoing = ev.status === "PUBLISHED" && ev.startsAt <= now && ev.endsAt >= now;
+
+      return {
+        id: ev.id,
+        title: ev.title,
+        cleanSummary,
+        audience,
+        status: ev.status,
+        startsAt: ev.startsAt,
+        endsAt: ev.endsAt,
+        registrationDeadline: ev.registrationDeadline,
+        venue: ev.isOnline ? "Online" : ev.venueName,
+        capacity: ev.capacity,
+        college: ev.college,
+        club: ev.club,
+        totalConfirmedOrAttended,
+        attendedCount,
+        studentsCount,
+        adminsStaffCount,
+        isOngoing,
+      };
+    }),
   };
 }

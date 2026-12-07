@@ -15,6 +15,7 @@ const navItems: DashboardNavItem[] = [
   { href: "/platform/colleges", label: "Colleges", icon: "college", group: "Network" },
   { href: "/platform/admins", label: "College admins", icon: "users", group: "Oversight" },
   { href: "/platform/clubs", label: "Clubs", icon: "clubs", group: "Oversight" },
+  { href: "/platform/events", label: "Events", icon: "events", group: "Oversight" },
   { href: "/platform/students", label: "Students", icon: "profile", group: "Oversight" },
   { href: "/platform/users", label: "All users", icon: "users", group: "Network" },
   { href: "/platform/analytics", label: "Analytics", icon: "analytics", group: "Network" },

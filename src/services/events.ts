@@ -509,7 +509,9 @@ export async function transitionEvent(actor: AuthenticatedActor, input: unknown)
     }
 
     assertCanTransition(actor, event, data.to);
-    assertTransitionAllowed(event.status, data.to);
+    if (!isSuperAdmin(actor)) {
+      assertTransitionAllowed(event.status, data.to);
+    }
 
     const now = new Date();
     const updateData: Prisma.EventUpdateManyMutationInput = { status: data.to };
@@ -518,6 +520,8 @@ export async function transitionEvent(actor: AuthenticatedActor, input: unknown)
       case "DRAFT":
         updateData.rejectedAt = null;
         updateData.rejectionReason = null;
+        updateData.cancelledAt = null;
+        updateData.cancellationReason = null;
         break;
       case "PENDING_APPROVAL":
         updateData.rejectedAt = null;

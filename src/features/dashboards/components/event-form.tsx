@@ -11,6 +11,7 @@ import {
   initialDashboardActionState,
   type DashboardActionState,
 } from "@/features/dashboards/types";
+import { decodeEventAudience, EVENT_AUDIENCE_OPTIONS } from "@/lib/event-audience";
 import { toDateTimeInputValue } from "@/lib/format";
 import { notifyPortalSync } from "@/lib/portal-sync";
 import type { DashboardEventDetail } from "@/server/dashboards/queries";
@@ -48,6 +49,7 @@ export function EventForm({
   const tzInputRef = useRef<HTMLInputElement>(null);
   const selectedCategories = new Set(event?.categories.map((item) => item.category.id) ?? []);
   const selectedInterests = new Set(event?.interests.map((item) => item.interest.id) ?? []);
+  const { audience: initialAudience, cleanSummary } = decodeEventAudience(event?.summary);
 
   useEffect(() => {
     if (tzInputRef.current) {
@@ -77,10 +79,29 @@ export function EventForm({
           <Input
             id="summary"
             name="summary"
-            defaultValue={event?.summary ?? ""}
-            maxLength={500}
+            defaultValue={cleanSummary}
+            maxLength={460}
             placeholder="One clear sentence for event cards."
           />
+        </Field>
+        <Field
+          id="targetAudience"
+          label="Who is this event for?"
+          description="Mark whether this event is for students, admins/staff/teachers, or everyone on campus."
+          className="sm:col-span-2"
+        >
+          <select
+            id="targetAudience"
+            name="targetAudience"
+            defaultValue={initialAudience}
+            className="h-10 w-full rounded-md border border-line-strong bg-paper px-3 text-[13px] font-semibold text-ink outline-none transition focus:border-forest focus:ring-2 focus:ring-forest/15"
+          >
+            {EVENT_AUDIENCE_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
         </Field>
         <Field id="description" label="Full description" className="sm:col-span-2">
           <Textarea
@@ -181,7 +202,11 @@ export function EventForm({
             defaultValue={toDateTimeInputValue(event?.registrationOpensAt)}
           />
         </Field>
-        <Field id="registrationDeadline" label="Registration deadline">
+        <Field
+          id="registrationDeadline"
+          label="Registration deadline"
+          description="You can edit and extend this deadline anytime before the event ends, even if the previous deadline passed."
+        >
           <Input
             id="registrationDeadline"
             name="registrationDeadline"

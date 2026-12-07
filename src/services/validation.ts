@@ -57,8 +57,8 @@ export function assertDateOrder(input: {
     throw new InvalidInputError("Registration must open before it closes.");
   }
 
-  if (input.registrationDeadline && input.registrationDeadline > input.startsAt) {
-    throw new InvalidInputError("Registration must close on or before the event start time.");
+  if (input.registrationDeadline && input.registrationDeadline > input.endsAt) {
+    throw new InvalidInputError("Registration must close on or before the event end time.");
   }
 
   if (input.registrationOpensAt && input.registrationOpensAt >= input.startsAt) {

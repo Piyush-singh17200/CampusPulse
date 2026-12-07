@@ -7,6 +7,7 @@ import { DomainError, InvalidInputError } from "@/server/errors";
 import { assertSameOrigin } from "@/server/auth/csrf";
 import { RATE_LIMITS, enforceRateLimit, type RateLimitPolicy } from "@/server/auth/rate-limit";
 import { requireAuthenticatedUser } from "@/server/auth/session";
+import { encodeEventAudienceSummary } from "@/lib/event-audience";
 import { POSTER_MAX_BYTES, validatePosterImage } from "@/server/posters/image";
 import {
   correctAttendance,
@@ -24,6 +25,8 @@ import {
   manageClubMember,
   resubmitClubApplication,
   submitClubApplication,
+  superAdminAssignClubAdmin,
+  superAdminOverrideClubStatus,
   updateClubProfile,
 } from "@/services/clubs";
 import { reviewDuplicate } from "@/services/duplicate-events";
@@ -290,7 +293,10 @@ function eventInput(formData: FormData) {
 
   return {
     title: field(formData, "title"),
-    summary: nullableField(formData, "summary"),
+    summary: encodeEventAudienceSummary(
+      nullableField(formData, "summary"),
+      nullableField(formData, "targetAudience"),
+    ),
     description: nullableField(formData, "description"),
     startsAt: parseLocalDateTimeWithOffset(startsAtRaw, tzOffsetMinutes),
     endsAt: parseLocalDateTimeWithOffset(endsAtRaw, tzOffsetMinutes),
@@ -603,7 +609,84 @@ export async function decideClubAction(
     revalidatePath("/college");
     revalidatePath("/college/approvals");
     revalidatePath("/college/clubs");
+    revalidatePath("/platform/clubs");
     return success("Club decision recorded.");
+  } catch (error) {
+    return errorState(error);
+  }
+}
+
+export async function superAdminOverrideClubStatusAction(
+  _previous: DashboardActionState,
+  formData: FormData,
+): Promise<DashboardActionState> {
+  try {
+    const user = await limitedActor(RATE_LIMITS.adminWriteUser);
+    const updated = await superAdminOverrideClubStatus(user, {
+      clubId: field(formData, "clubId"),
+      status: field(formData, "status"),
+      reason: nullableField(formData, "reason") ?? undefined,
+    });
+    revalidatePath("/platform");
+    revalidatePath("/platform/clubs");
+    revalidatePath("/college");
+    revalidatePath("/college/approvals");
+    revalidatePath("/college/clubs");
+    revalidatePath("/student/clubs");
+    revalidatePath("/club");
+    return success(`Club "${updated.name}" status updated to ${updated.status}.`);
+  } catch (error) {
+    return errorState(error);
+  }
+}
+
+export async function superAdminAssignClubAdminAction(
+  _previous: DashboardActionState,
+  formData: FormData,
+): Promise<DashboardActionState> {
+  try {
+    const user = await limitedActor(RATE_LIMITS.adminWriteUser);
+    const result = await superAdminAssignClubAdmin(user, {
+      clubId: field(formData, "clubId"),
+      email: field(formData, "email"),
+      role: field(formData, "role"),
+    });
+    revalidatePath("/platform");
+    revalidatePath("/platform/clubs");
+    revalidatePath("/platform/users");
+    revalidatePath("/club/members");
+    return success(
+      result.assignedRole === "REMOVE"
+        ? `Removed ${result.userName} from ${result.clubName}.`
+        : `Assigned ${result.userName} as ${result.assignedRole} for ${result.clubName}.`,
+    );
+  } catch (error) {
+    return errorState(error);
+  }
+}
+
+export async function extendEventDeadlineAction(
+  _previous: DashboardActionState,
+  formData: FormData,
+): Promise<DashboardActionState> {
+  try {
+    const user = await limitedActor(RATE_LIMITS.eventWriteUser);
+    const tzOffsetMinutes = numberOrNull(formData, "tzOffsetMinutes");
+    const deadlineRaw = field(formData, "registrationDeadline");
+    const eventId = field(formData, "eventId");
+    const updated = await updateEvent(user, {
+      eventId,
+      registrationDeadline: parseLocalDateTimeWithOffset(deadlineRaw, tzOffsetMinutes),
+    });
+    revalidatePath("/club");
+    revalidatePath("/club/events");
+    revalidatePath(`/club/events/${eventId}`);
+    revalidatePath("/college/events");
+    revalidatePath("/platform");
+    revalidatePath("/platform/events");
+    revalidatePath("/student/discover");
+    revalidatePath(`/student/events/${eventId}`);
+    return success(`Registration deadline updated for "${updated.title}".`);
   } catch (error) {
     return errorState(error);
   }

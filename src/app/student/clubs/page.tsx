@@ -57,7 +57,7 @@ export default async function StudentClubsPage() {
       <DashboardPageHeader
         eyebrow="Clubs"
         title="Start something students want to join."
-        description="Apply for a new club or revise a rejected application. A college administrator reviews every submission before a club can publish events."
+        description="Create or apply for a new club or revise a rejected application. Every submission is sent to both your College Administrator and Platform Super Admin for approval."
         actions={
           <Link href="/student/discover" className={buttonStyles({ variant: "outline" })}>
             Browse events

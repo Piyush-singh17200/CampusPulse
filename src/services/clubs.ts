@@ -196,7 +196,13 @@ export async function submitClubApplication(actor: AuthenticatedActor, input: un
       },
     });
 
-    const adminIds = await activeCollegeAdminIds(tx, actor.collegeId!);
+    const [adminIds, superAdmins] = await Promise.all([
+      activeCollegeAdminIds(tx, actor.collegeId!),
+      tx.user.findMany({
+        where: { role: "SUPER_ADMIN", status: "ACTIVE", deletedAt: null },
+        select: { id: true },
+      }),
+    ]);
 
     await createNotifications(tx, [
       {
@@ -204,7 +210,7 @@ export async function submitClubApplication(actor: AuthenticatedActor, input: un
         userId: actor.id,
         type: "CLUB_UPDATE",
         title: "Club application submitted",
-        body: `Your application for "${club.name}" is waiting for college review.`,
+        body: `Your application for "${club.name}" was sent to your College Admin and Platform Super Admin for approval.`,
         actionUrl: "/student/clubs",
       },
       ...adminIds.map((userId) => ({
@@ -214,6 +220,14 @@ export async function submitClubApplication(actor: AuthenticatedActor, input: un
         title: "New club application",
         body: `${club.name} is waiting for a review decision.`,
         actionUrl: "/college/approvals",
+      })),
+      ...superAdmins.map((sa) => ({
+        collegeId: actor.collegeId!,
+        userId: sa.id,
+        type: "CLUB_UPDATE" as const,
+        title: "New student club application",
+        body: `${club.name} was submitted and awaits college or platform approval.`,
+        actionUrl: "/platform/clubs",
       })),
     ]);
 
@@ -863,5 +877,179 @@ export async function manageClubMember(actor: AuthenticatedActor, input: unknown
     });
 
     return updated;
+  });
+}
+
+const superAdminClubStatusSchema = z.object({
+  clubId: uuidSchema,
+  status: z.enum(["ACTIVE", "REJECTED", "SUSPENDED", "PENDING"]),
+  reason: z.string().trim().max(500).optional(),
+});
+
+/**
+ * Allows Platform Super Admin to bypass or override any College Admin club
+ * approval, rejection, or suspension decision at any time.
+ */
+export async function superAdminOverrideClubStatus(actor: AuthenticatedActor, input: unknown) {
+  assertActorActive(actor);
+  if (!isSuperAdmin(actor)) {
+    throw new ActorNotAuthorizedError("Only a Platform Super Admin may override club approvals.");
+  }
+
+  const data = parseServiceInput(superAdminClubStatusSchema, input);
+  if (
+    (data.status === "REJECTED" || data.status === "SUSPENDED") &&
+    data.reason &&
+    data.reason.trim().length < 3
+  ) {
+    throw new DomainError("INVALID_INPUT", "Enter at least 3 characters for a reason.", 422);
+  }
+
+  return runInTransaction(prisma, async (tx) => {
+    const club = await tx.club.findFirst({
+      where: { id: data.clubId, deletedAt: null },
+      select: { id: true, collegeId: true, name: true, status: true, createdById: true },
+    });
+
+    if (!club) {
+      throw new DomainError("NOT_FOUND", "The requested club does not exist.", 404);
+    }
+
+    const updated = await tx.club.update({
+      where: { id: club.id },
+      data: {
+        status: data.status,
+        approvedAt: data.status === "ACTIVE" ? new Date() : null,
+        statusReason: data.reason?.trim() || null,
+      },
+      select: { id: true, name: true, status: true, collegeId: true },
+    });
+
+    if (data.status === "ACTIVE") {
+      await tx.clubMembership.upsert({
+        where: { clubId_userId: { clubId: club.id, userId: club.createdById } },
+        update: { role: "PRESIDENT", status: "ACTIVE", joinedAt: new Date() },
+        create: {
+          collegeId: club.collegeId,
+          clubId: club.id,
+          userId: club.createdById,
+          role: "PRESIDENT",
+          status: "ACTIVE",
+        },
+      });
+      await syncClubAdministratorRole(tx, club.createdById, club.collegeId);
+    }
+
+    await writeAuditLog(tx, {
+      collegeId: club.collegeId,
+      actorUserId: actor.id,
+      action:
+        data.status === "ACTIVE"
+          ? "CLUB_APPROVED"
+          : data.status === "REJECTED"
+            ? "CLUB_REJECTED"
+            : "CLUB_UPDATED",
+      entityType: "Club",
+      entityId: club.id,
+      metadata: {
+        overrideBy: "SUPER_ADMIN",
+        fromStatus: club.status,
+        toStatus: data.status,
+        reason: data.reason?.trim() || null,
+      },
+    });
+
+    await createNotifications(tx, [
+      {
+        collegeId: club.collegeId,
+        userId: club.createdById,
+        type: "CLUB_UPDATE",
+        title: `Club status updated: ${updated.name}`,
+        body: `Platform Super Admin updated "${updated.name}" status to ${data.status}.`,
+        actionUrl: data.status === "ACTIVE" ? "/club" : "/student/clubs",
+      },
+    ]);
+
+    return updated;
+  });
+}
+
+const superAdminAssignClubAdminSchema = z.object({
+  clubId: uuidSchema,
+  email: z.string().trim().toLowerCase().email("Enter a valid email address.").max(320),
+  role: z.enum(["PRESIDENT", "OFFICER", "MEMBER", "REMOVE"]),
+});
+
+/**
+ * Allows Platform Super Admin to assign, promote, or remove club
+ * administrators for any club regardless of college-level decisions.
+ */
+export async function superAdminAssignClubAdmin(actor: AuthenticatedActor, input: unknown) {
+  assertActorActive(actor);
+  if (!isSuperAdmin(actor)) {
+    throw new ActorNotAuthorizedError("Only a Platform Super Admin may manage club admins.");
+  }
+
+  const data = parseServiceInput(superAdminAssignClubAdminSchema, input);
+
+  return runInTransaction(prisma, async (tx) => {
+    const club = await tx.club.findFirst({
+      where: { id: data.clubId, deletedAt: null },
+      select: { id: true, collegeId: true, name: true },
+    });
+
+    if (!club) {
+      throw new DomainError("NOT_FOUND", "The requested club does not exist.", 404);
+    }
+
+    const targetUser = await tx.user.findFirst({
+      where: { email: data.email, collegeId: club.collegeId, deletedAt: null },
+      select: { id: true, name: true, email: true, role: true, status: true },
+    });
+
+    if (!targetUser) {
+      throw new DomainError(
+        "NOT_FOUND",
+        "No user with that email was found in this club's college.",
+        404,
+      );
+    }
+
+    if (data.role === "REMOVE") {
+      await tx.clubMembership.updateMany({
+        where: { clubId: club.id, userId: targetUser.id, collegeId: club.collegeId },
+        data: { status: "LEFT" },
+      });
+      await syncClubAdministratorRole(tx, targetUser.id, club.collegeId);
+    } else {
+      await tx.clubMembership.upsert({
+        where: { clubId_userId: { clubId: club.id, userId: targetUser.id } },
+        update: { role: data.role, status: "ACTIVE", joinedAt: new Date() },
+        create: {
+          collegeId: club.collegeId,
+          clubId: club.id,
+          userId: targetUser.id,
+          role: data.role,
+          status: "ACTIVE",
+        },
+      });
+      await syncClubAdministratorRole(tx, targetUser.id, club.collegeId);
+    }
+
+    await writeAuditLog(tx, {
+      collegeId: club.collegeId,
+      actorUserId: actor.id,
+      action: data.role === "REMOVE" ? "CLUB_MEMBER_REMOVED" : "CLUB_MEMBER_UPDATED",
+      entityType: "ClubMembership",
+      entityId: club.id,
+      metadata: {
+        overrideBy: "SUPER_ADMIN",
+        clubName: club.name,
+        targetUserId: targetUser.id,
+        assignedRole: data.role,
+      },
+    });
+
+    return { clubName: club.name, userName: targetUser.name, assignedRole: data.role };
   });
 }

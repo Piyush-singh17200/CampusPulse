@@ -7,10 +7,11 @@ import { buttonStyles } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/states";
 import {
   adminOverrideRegistrationAction,
+  changeUserStatusAction,
   sendPlatformNotificationAction,
   toggleStudentPrivilegeAction,
 } from "@/features/dashboards/actions";
-import { ActionForm } from "@/features/dashboards/components/action-form";
+import { ActionForm, SelectActionForm } from "@/features/dashboards/components/action-form";
 import { PlatformMessageForm } from "@/features/dashboards/components/platform-message-form";
 import { formatDateTime } from "@/lib/format";
 import { requireDashboardRole } from "@/server/auth/page-guard";
@@ -170,12 +171,27 @@ export default async function PlatformStudentsPage({
                     <td className="px-4 py-3 text-ink-soft">{student.clubsCount}</td>
                     <td className="px-4 py-3 text-ink-soft">{student.feedbackCount}</td>
                     <td className="px-4 py-3 text-right">
-                      <Link
-                        href={`/platform/students?studentId=${student.id}${search ? `&q=${encodeURIComponent(search)}` : ""}${collegeId ? `&collegeId=${encodeURIComponent(collegeId)}` : ""}`}
-                        className={buttonStyles({ variant: "outline", size: "sm" })}
-                      >
-                        Manage
-                      </Link>
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        <SelectActionForm
+                          action={changeUserStatusAction}
+                          fields={{ targetUserId: student.id }}
+                          selectName="status"
+                          defaultValue={student.status}
+                          options={[
+                            { value: "ACTIVE", label: "Active" },
+                            { value: "SUSPENDED", label: "Block (Suspend)" },
+                            { value: "DISABLED", label: "Terminate (Disable)" },
+                          ]}
+                          label={`Account status for ${student.name}`}
+                          submitLabel="Set"
+                        />
+                        <Link
+                          href={`/platform/students?studentId=${student.id}${search ? `&q=${encodeURIComponent(search)}` : ""}${collegeId ? `&collegeId=${encodeURIComponent(collegeId)}` : ""}`}
+                          className={buttonStyles({ variant: "outline", size: "sm" })}
+                        >
+                          Manage
+                        </Link>
+                      </div>
                     </td>
                   </tr>
                 ))}
