@@ -156,7 +156,7 @@ export function QrScanner({
             context.drawImage(video, 0, 0, canvas.width, canvas.height);
             const image = context.getImageData(0, 0, canvas.width, canvas.height);
             const code = jsQR(image.data, image.width, image.height, {
-              inversionAttempts: "dontInvert",
+              inversionAttempts: "attemptBoth",
             });
 
             if (code?.data) {
@@ -198,51 +198,119 @@ export function QrScanner({
     await submitToken(manualCode);
   }
 
+  async function handleQrImageUpload(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    setCameraError(null);
+    setResult(null);
+
+    const img = new Image();
+    const objectUrl = URL.createObjectURL(file);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = () => reject(new Error("Invalid image"));
+        img.src = objectUrl;
+      });
+      const canvas = canvasRef.current;
+      const context = canvas?.getContext("2d", { willReadFrequently: true });
+      if (!canvas || !context) {
+        setCameraError("Unable to initialize QR image decoder.");
+        return;
+      }
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      context.drawImage(img, 0, 0);
+      const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
+      const code = jsQR(imageData.data, imageData.width, imageData.height, {
+        inversionAttempts: "attemptBoth",
+      });
+      if (!code?.data) {
+        setResult({
+          status: "error",
+          message: "No valid QR code found in that image. Only QR codes are accepted.",
+        });
+        return;
+      }
+      await submitToken(code.data);
+    } catch {
+      setResult({
+        status: "error",
+        message: "Could not read that image file. Please upload a clear QR code image.",
+      });
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  }
+
   return (
     <div className="space-y-4">
       <div className="rounded-xl border border-line bg-canvas/45 p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-forest">
-              Camera check-in
+              QR-only check-in
             </p>
             <p className="mt-1 text-sm font-semibold text-ink">{eventTitle}</p>
             <p className="mt-1 text-xs leading-5 text-muted">
-              Camera access starts only when you press the button. Nothing is recorded until a valid
-              code is accepted by the server.
+              Scans QR codes only (no face recognition, biometrics, or video recording). Point the
+              camera at a student&apos;s CampusPulse QR pass or scan a QR image.
             </p>
           </div>
-          {scanning ? (
-            <Button type="button" variant="outline" size="sm" onClick={stopCamera}>
-              <CameraOff aria-hidden="true" className="size-4" />
-              Stop camera
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              variant="signal"
-              size="md"
-              onClick={startCamera}
-              disabled={starting || submitting}
-            >
-              {starting ? (
-                <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
-              ) : (
-                <Camera aria-hidden="true" className="size-4" />
-              )}
-              {starting ? "Starting camera…" : "Start camera"}
-            </Button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {scanning ? (
+              <Button type="button" variant="outline" size="sm" onClick={stopCamera}>
+                <CameraOff aria-hidden="true" className="size-4" />
+                Stop camera
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="signal"
+                size="md"
+                onClick={startCamera}
+                disabled={starting || submitting}
+              >
+                {starting ? (
+                  <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
+                ) : (
+                  <Camera aria-hidden="true" className="size-4" />
+                )}
+                {starting ? "Starting camera…" : "Start QR camera"}
+              </Button>
+            )}
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-line-strong bg-paper px-3 py-2 text-xs font-semibold text-ink transition hover:bg-canvas disabled:opacity-60">
+              <ScanLine aria-hidden="true" className="size-3.5" />
+              Scan QR image
+              <input
+                type="file"
+                accept="image/*"
+                onChange={handleQrImageUpload}
+                disabled={!canScan || submitting}
+                className="sr-only"
+              />
+            </label>
+          </div>
         </div>
 
-        <div className="mt-4 overflow-hidden rounded-lg border border-line bg-ink/95">
+        <div className="relative mt-4 overflow-hidden rounded-lg border border-line bg-ink/95">
           <video
             ref={videoRef}
             className={scanning ? "aspect-video w-full object-cover" : "hidden"}
             muted
             playsInline
-            aria-label="Live camera preview for QR check-in"
+            aria-label="Live QR-only camera preview"
           />
+          {scanning ? (
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+              <div className="h-44 w-44 rounded-xl border-2 border-signal shadow-[0_0_0_9999px_rgba(12,18,14,0.45)]" />
+              <span className="mt-3 rounded-full bg-ink/85 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-paper">
+                Align QR code inside frame · QR only
+              </span>
+            </div>
+          ) : null}
           {!scanning ? (
             <div className="flex min-h-40 flex-col items-center justify-center gap-2 p-6 text-center text-paper/70">
               <ScanLine aria-hidden="true" className="size-8 text-paper/45" />
