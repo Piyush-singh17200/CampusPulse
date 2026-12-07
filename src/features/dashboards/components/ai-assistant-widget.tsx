@@ -92,7 +92,7 @@ export function AiAssistantWidget() {
         .slice(-10)
         .map((m) => ({
           role: m.sender === "user" ? ("user" as const) : ("assistant" as const),
-          content: m.text,
+          content: m.text.slice(0, 1800),
         }));
       const res = await fetch("/api/assistant", {
         method: "POST",

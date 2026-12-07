@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 
 const historyMessageSchema = z.object({
   role: z.enum(["user", "assistant"]),
-  content: z.string().trim().min(1).max(2000),
+  content: z.string().trim().min(1).max(4000),
 });
 
 const querySchema = z.object({
@@ -69,7 +69,12 @@ async function callGroqModel(input: {
 
 const CAMPUSPULSE_KNOWLEDGE_BASE = `
 CampusPulse Website & Portal Guide:
-- Overview: Multi-tenant campus event discovery, club publishing, college moderation, QR attendance, and analytics platform. Each college is isolated by collegeId.
+- Overview: Multi-tenant campus event discovery, club publishing, college moderation, QR attendance, and analytics platform (live at https://campus-pulse-egdi.vercel.app). Each college is isolated by collegeId.
+- Auth & Account Recovery:
+  * Sign in (/login): Supports Email + Password (with role selector) and Google OAuth.
+  * Sign up (/register) & Onboarding (/onboarding): Create a student/campus account.
+  * Password / ID Recovery (/forgot-password and /reset-password): Enter your campus email on /forgot-password to request a password reset, or contact your College Admin if your account is disabled/needs email verification.
+  * Account Profile & Password Change (/account or /student/profile): Manage your profile and account settings while signed in.
 - Student Portal (/student):
   * Overview (/student): Upcoming registered events, saved events, and quick campus summary.
   * Discover Events (/student/discover): Search and filter published events from active clubs in the student's college by keyword, category, and date range. Draft/pending events are hidden.
@@ -264,6 +269,16 @@ export async function POST(request: Request) {
         ? `You have ${unreadMessages} unread message${unreadMessages === 1 ? "" : "s"} in My Messages. Open your inbox to read, mark read, or reply inline.`
         : "Your My Messages inbox is all caught up with zero unread messages.";
     links.push({ label: "Open My Messages", href: messagesHref });
+  } else if (
+    q.includes("password") ||
+    q.includes("forgot") ||
+    q.includes("reset") ||
+    q.includes("recover")
+  ) {
+    fallbackReply =
+      "To reset or recover your CampusPulse password, go to /forgot-password and enter your campus email, or visit /account while signed in. If you cannot access your email, contact your College Admin.";
+    links.push({ label: "Forgot Password", href: "/forgot-password" });
+    links.push({ label: "Account Settings", href: "/account" });
   } else if (
     (q.includes("my ") || q.includes("registered") || q.includes("pass") || q.includes("ticket")) &&
     user.role === "STUDENT"
