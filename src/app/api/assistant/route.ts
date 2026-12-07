@@ -29,7 +29,7 @@ async function callGroqModel(input: {
   userMessage: string;
 }): Promise<string | null> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 12_000);
+  const timer = setTimeout(() => controller.abort(), 15_000);
 
   try {
     const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
@@ -41,7 +41,7 @@ async function callGroqModel(input: {
       body: JSON.stringify({
         model: input.model,
         temperature: 0.6,
-        max_tokens: 700,
+        max_tokens: 1500,
         messages: [
           { role: "system", content: input.systemPrompt },
           ...input.history,
@@ -67,6 +67,30 @@ async function callGroqModel(input: {
   }
 }
 
+const CAMPUSPULSE_KNOWLEDGE_BASE = `
+CampusPulse Website & Portal Guide:
+- Overview: Multi-tenant campus event discovery, club publishing, college moderation, QR attendance, and analytics platform. Each college is isolated by collegeId.
+- Student Portal (/student):
+  * Overview (/student): Upcoming registered events, saved events, and quick campus summary.
+  * Discover Events (/student/discover): Search and filter published events from active clubs in the student's college by keyword, category, and date range. Draft/pending events are hidden.
+  * Event Details & Registration (/student/events/[eventId]): View venue, timing, capacity, eligibility, conflict warnings, save/bookmark, 1-click Register, or Cancel registration.
+  * My Events / Registrations (/student/registrations): View confirmed/waitlisted registrations and open the event-bound QR attendance pass (/student/registrations/[id]/attendance). QR passes open 2 hours before start and close 2 hours after end.
+  * Calendar (/student/calendar): Month, Agenda, and Upcoming views with schedule conflict highlights and 1-click Google Calendar / .ics download (/api/calendar/events/[id], /api/calendar/registered, /api/calendar/saved).
+  * Saved (/student/saved), Clubs (/student/clubs), Feedback (/student/feedback), Messages (/student/messages), Notifications (/student/notifications), Profile (/student/profile).
+- Club Admin Portal (/club):
+  * Scoped to clubs where the user has an active PRESIDENT or officer membership.
+  * Create Event (/club/events/create): Draft events, upload posters (stored in private S3), and run Tesseract OCR to auto-extract title, date, venue, and description into editable fields before submitting for college approval.
+  * Event Lifecycle: DRAFT -> PENDING_APPROVAL -> PUBLISHED -> COMPLETED (rejected events return to DRAFT/REJECTED with reason; pending/published can be CANCELLED).
+  * Attendance (/club/attendance): Scan student QR passes using the live camera scanner or manual code fallback, view Registered/Present/Pending counts, and export attendance CSV.
+  * Registrations (/club/registrations), Members (/club/members), Feedback (/club/feedback), Analytics (/club/analytics + CSV export), Messages (/club/messages), Club Settings (/club/settings).
+- College Admin Portal (/college):
+  * Approvals (/college/approvals): Review pending club event submissions and new club applications; rejections require a written reason and all decisions are recorded in Audit Logs.
+  * Duplicate Detection: Advisory duplicate event suggestions (comparing title, date, venue, club) appear in Approvals for human review.
+  * Events (/college/events), Attendance (/college/attendance), Clubs (/college/clubs), Users (/college/users), Student Controls (/college/student-controls), Feedback moderation (/college/feedback), Analytics (/college/analytics + CSV export), Audit Logs (/college/audit-logs), Messages (/college/messages), Settings (/college/settings).
+- Platform Super Admin Portal (/platform):
+  * Cross-tenant governance across all colleges: Colleges (/platform/colleges), Admins (/platform/admins), Clubs (/platform/clubs), Students (/platform/students), Users (/platform/users), Platform Analytics (/platform/analytics + CSV export), Global Audit Logs (/platform/audit-logs), Messages (/platform/messages), Settings (/platform/settings).
+`.trim();
+
 async function queryGroqAssistant(input: {
   apiKey: string;
   userMessage: string;
@@ -74,10 +98,12 @@ async function queryGroqAssistant(input: {
   contextSummary: string;
 }): Promise<string | null> {
   const systemPrompt =
-    "You are the CampusPulse AI Assistant, a friendly, capable, full-featured conversational assistant built into CampusPulse.\n" +
-    "- Answer ANY question the user asks — whether it is about CampusPulse, coding, academics, hackathons, writing, math, career advice, or general knowledge.\n" +
-    "- When the user asks about their CampusPulse events, registrations, deadlines, unread messages, or portal workflows, use the live CampusPulse context below accurately (never invent fake CampusPulse events or dates).\n" +
-    "- Keep responses clear, helpful, and natural (plain conversational text without heavy markdown tables so speech synthesis reads smoothly).\n\n" +
+    "You are the CampusPulse AI Assistant, a knowledgeable, helpful conversational assistant built into CampusPulse for students, club admins, college admins, and platform admins.\n" +
+    "- Answer ANY question the user asks — whether it is about CampusPulse website workflows, registrations, QR passes, calendar exports, OCR poster uploads, approvals, audit logs, OR general topics (coding, academics, hackathons, writing, math, career advice).\n" +
+    "- Use the CampusPulse Website & Portal Guide and Live CampusPulse Context below accurately. Never invent fake events, dates, counts, or routes that do not exist.\n" +
+    "- Tailor your navigation guidance to the user's current role.\n" +
+    "- Keep responses clear, well-structured, and natural (avoid heavy markdown tables so text and speech synthesis read smoothly).\n\n" +
+    `${CAMPUSPULSE_KNOWLEDGE_BASE}\n\n` +
     `Live CampusPulse Context:\n${input.contextSummary}`;
 
   for (const model of ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"]) {
@@ -124,7 +150,15 @@ export async function POST(request: Request) {
   const q = parsed.data.message.toLowerCase();
   const now = new Date();
 
-  const [unreadMessages, upcomingEvents, myRegistrations] = await Promise.all([
+  const [
+    unreadMessages,
+    upcomingEvents,
+    myRegistrations,
+    savedEventsCount,
+    clubMemberships,
+    collegeCounts,
+    platformCounts,
+  ] = await Promise.all([
     prisma.portalMessage.count({ where: { recipientId: user.id, readAt: null } }),
     user.collegeId
       ? prisma.event.findMany({
@@ -173,6 +207,38 @@ export async function POST(request: Request) {
           },
         })
       : Promise.resolve([]),
+    user.role === "STUDENT" && user.collegeId
+      ? prisma.savedEvent.count({
+          where: { collegeId: user.collegeId, studentProfile: { userId: user.id } },
+        })
+      : Promise.resolve(0),
+    user.role === "CLUB_ADMIN" && user.collegeId
+      ? prisma.clubMembership.findMany({
+          where: { collegeId: user.collegeId, userId: user.id, status: "ACTIVE" },
+          select: {
+            club: { select: { name: true, status: true, _count: { select: { events: true } } } },
+          },
+        })
+      : Promise.resolve([]),
+    user.role === "COLLEGE_ADMIN" && user.collegeId
+      ? Promise.all([
+          prisma.event.count({
+            where: { collegeId: user.collegeId, status: "PENDING_APPROVAL", deletedAt: null },
+          }),
+          prisma.club.count({
+            where: { collegeId: user.collegeId, status: "PENDING", deletedAt: null },
+          }),
+          prisma.eventDuplicate.count({
+            where: { collegeId: user.collegeId, status: "PENDING" },
+          }),
+        ])
+      : Promise.resolve([0, 0, 0] as [number, number, number]),
+    user.role === "SUPER_ADMIN"
+      ? Promise.all([
+          prisma.college.count({ where: { status: "ACTIVE", deletedAt: null } }),
+          prisma.event.count({ where: { status: "PUBLISHED", deletedAt: null } }),
+        ])
+      : Promise.resolve([0, 0] as [number, number]),
   ]);
 
   const links: Array<{ label: string; href: string }> = [];
@@ -310,7 +376,22 @@ export async function POST(request: Request) {
                   )
                   .join(" | ")
               : "none"
+          } | Saved events count: ${savedEventsCount}`
+        : "",
+      user.role === "CLUB_ADMIN"
+        ? `Managed clubs (${clubMemberships.length}): ${
+            clubMemberships.length
+              ? clubMemberships
+                  .map((m) => `${m.club.name} [${m.club.status}, ${m.club._count.events} events]`)
+                  .join(" | ")
+              : "none"
           }`
+        : "",
+      user.role === "COLLEGE_ADMIN"
+        ? `College moderation queue: ${collegeCounts[0]} pending event approvals, ${collegeCounts[1]} pending club applications, ${collegeCounts[2]} pending duplicate suggestions`
+        : "",
+      user.role === "SUPER_ADMIN"
+        ? `Platform totals: ${platformCounts[0]} active colleges, ${platformCounts[1]} published events`
         : "",
     ]
       .filter(Boolean)
