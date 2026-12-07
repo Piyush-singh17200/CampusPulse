@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { prisma } from "@/server/db/client";
 import { writeAuditLog } from "@/server/db/audit";
+import { createNotifications } from "@/server/db/notifications";
 import { runInTransaction } from "@/server/db/transactions";
 import { ActorNotAuthorizedError, DomainError } from "@/server/errors";
 import { writeAuthAuditEvent } from "@/server/auth/audit";
@@ -100,6 +101,54 @@ export async function changeUserStatus(actor: AuthenticatedActor, input: unknown
           revokedCount,
         },
       });
+    }
+
+    const inboxSubject =
+      data.status === "SUSPENDED"
+        ? "Account Suspended — Action Required"
+        : data.status === "DISABLED"
+          ? "Account Terminated / Disabled"
+          : "Account Unblocked & Reactivated";
+
+    const inboxBody =
+      data.status === "SUSPENDED"
+        ? "Your CampusPulse account has been suspended/blocked. You cannot perform any actions on your portal. Please talk to the Super Admin to unblock your account so you can perform future actions."
+        : data.status === "DISABLED"
+          ? "Your CampusPulse account has been terminated/disabled. You cannot perform any actions on your portal. Please talk to the Super Admin to unblock your account."
+          : "Your CampusPulse account has been unblocked and reactivated. You can now sign in and perform actions on your portal.";
+
+    const inboxHref =
+      target.role === "SUPER_ADMIN"
+        ? "/platform/messages"
+        : target.role === "COLLEGE_ADMIN"
+          ? "/college/messages"
+          : target.role === "CLUB_ADMIN"
+            ? "/club/messages"
+            : "/student/messages";
+
+    await tx.portalMessage.create({
+      data: {
+        collegeId: target.collegeId,
+        senderId: actor.id,
+        recipientId: target.id,
+        category: "NOTICE",
+        subject: inboxSubject,
+        body: inboxBody,
+        actionUrl: inboxHref,
+      },
+    });
+
+    if (target.collegeId) {
+      await createNotifications(tx, [
+        {
+          collegeId: target.collegeId,
+          userId: target.id,
+          type: "SYSTEM",
+          title: inboxSubject,
+          body: inboxBody,
+          actionUrl: inboxHref,
+        },
+      ]);
     }
 
     return updated;

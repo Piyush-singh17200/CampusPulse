@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { DashboardPageHeader, SectionCard } from "@/components/dashboard/primitives";
+import { DashboardPageHeader, MetricCard, SectionCard } from "@/components/dashboard/primitives";
 import { StatusBadge } from "@/components/dashboard/status-badge";
 import { buttonStyles } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/states";
@@ -30,19 +30,41 @@ export default async function CollegeClubsPage({ searchParams }: { searchParams:
   const params = await searchParams;
   const status = typeof params.status === "string" ? params.status : undefined;
   const data = await getCollegeClubs(user, status);
+  const runningCount = data.clubs.filter((c) => c.status === "ACTIVE").length;
+  const closedCount = data.clubs.filter(
+    (c) => c.status === "SUSPENDED" || c.status === "REJECTED" || c.status === "ARCHIVED",
+  ).length;
+  const pendingCount = data.clubs.filter((c) => c.status === "PENDING").length;
 
   return (
     <div className="space-y-6">
       <DashboardPageHeader
         eyebrow="Clubs"
         title="The organizations behind campus events."
-        description="Review club status, membership size, and event activity. Open a club for its full membership and event record."
+        description="Inspect running vs. closed clubs, member counts, and every event hosted by each club."
         actions={
           <Link href="/college/approvals" className={buttonStyles()}>
             Pending applications
           </Link>
         }
       />
+
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard label="Total clubs" value={data.clubs.length} detail="In this view" />
+        <MetricCard
+          label="Running clubs"
+          value={runningCount}
+          detail="Currently active"
+          tone="forest"
+        />
+        <MetricCard
+          label="Closed clubs"
+          value={closedCount}
+          detail="Suspended, rejected, or archived"
+          tone="signal"
+        />
+        <MetricCard label="Pending review" value={pendingCount} detail="Awaiting decision" />
+      </div>
 
       <form
         method="get"
@@ -104,6 +126,25 @@ export default async function CollegeClubsPage({ searchParams }: { searchParams:
                   <dd className="mt-1 text-lg font-bold text-ink">{club._count.events}</dd>
                 </div>
               </dl>
+              <div className="mt-3 border-t border-line/70 pt-3">
+                <p className="text-[10px] font-bold uppercase tracking-[0.13em] text-muted">
+                  Hosted events
+                </p>
+                {club.events.length ? (
+                  <ul className="mt-1.5 space-y-1 text-[11px] text-ink-soft">
+                    {club.events.map((ev) => (
+                      <li key={ev.id} className="flex items-center justify-between gap-2">
+                        <span className="truncate font-semibold text-ink">{ev.title}</span>
+                        <span className="shrink-0 text-muted">
+                          {ev.status.toLowerCase()} · {ev._count.registrations} reg
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-1 text-[11px] text-muted">No events hosted yet.</p>
+                )}
+              </div>
               <p className="mt-3 text-[11px] text-muted">
                 Created {formatDateTime(club.createdAt)}
                 {club.createdBy ? ` · by ${club.createdBy.name}` : ""}

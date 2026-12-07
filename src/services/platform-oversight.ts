@@ -306,6 +306,18 @@ export async function getPlatformClubsOverview(
         name: true,
         status: true,
         college: { select: { id: true, name: true, shortName: true } },
+        events: {
+          where: { deletedAt: null },
+          orderBy: { startsAt: "desc" },
+          take: 6,
+          select: {
+            id: true,
+            title: true,
+            status: true,
+            startsAt: true,
+            _count: { select: { registrations: true } },
+          },
+        },
         _count: {
           select: {
             memberships: { where: { status: "ACTIVE" } },
@@ -375,6 +387,13 @@ export async function getPlatformClubsOverview(
       college: club.college,
       membersCount: club._count.memberships,
       eventsCount: club._count.events,
+      hostedEvents: club.events.map((ev) => ({
+        id: ev.id,
+        title: ev.title,
+        status: ev.status,
+        startsAt: ev.startsAt,
+        registrationsCount: ev._count.registrations,
+      })),
       averageRating: r ? Math.round((r.sum / r.count) * 10) / 10 : null,
       feedbackCount: r?.count ?? 0,
       attendedCount: att.attended,

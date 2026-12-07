@@ -1839,7 +1839,24 @@ export async function getCollegeClubs(actor: AuthenticatedActor, status?: string
     select: {
       ...clubSummarySelect,
       createdBy: { select: { name: true, email: true } },
-      _count: { select: { memberships: true, events: { where: { deletedAt: null } } } },
+      events: {
+        where: { deletedAt: null },
+        orderBy: { startsAt: "desc" },
+        take: 6,
+        select: {
+          id: true,
+          title: true,
+          status: true,
+          startsAt: true,
+          _count: { select: { registrations: true } },
+        },
+      },
+      _count: {
+        select: {
+          memberships: { where: { status: "ACTIVE" } },
+          events: { where: { deletedAt: null } },
+        },
+      },
     },
     orderBy: [{ status: "asc" }, { name: "asc" }],
     take: 200,

@@ -13,15 +13,15 @@ export const metadata: Metadata = {
 export default function AccountDisabledPage() {
   return (
     <AuthShell
-      eyebrow="Account unavailable"
-      title="Your account is not active."
-      description="Sign-in and account actions are disabled for suspended or disabled accounts."
-      asideTitle="Access can change. Your data stays protected."
-      asideDescription="If your account status changed unexpectedly, contact your college administrator. They can review the account without exposing your password or session."
+      eyebrow="Account blocked or suspended"
+      title="Your account is currently blocked."
+      description="You cannot perform any actions on your portal while your account is suspended or disabled. Please talk to the Super Admin to unblock your account so you can perform future actions."
+      asideTitle="Access restricted by administration."
+      asideDescription="An automatic notice has been sent to your inbox. Contact the Platform Super Admin or your College Administrator to review and unblock your account."
     >
       <EmptyState
-        title="Contact your college administrator"
-        description="Ask them to review your account status. If you are on a shared device, sign out before leaving."
+        title="Talk to the Super Admin to unblock your account"
+        description="Once the Super Admin reactivates your account, you will be able to sign in and continue using your portal."
         action={
           <form action={logoutAction}>
             <Button type="submit" variant="outline" size="sm">

@@ -9,7 +9,9 @@ export type { ActorMembership, AuthenticatedActor } from "@/server/auth/types";
 
 export function assertActorActive(actor: AuthenticatedActor): void {
   if (actor.deletedAt || actor.status !== "ACTIVE") {
-    throw new ActorNotAuthorizedError("The authenticated actor is not active.");
+    throw new ActorNotAuthorizedError(
+      "Your account is suspended or blocked. Talk to the Super Admin to unblock your account so you can perform future actions.",
+    );
   }
 }
 

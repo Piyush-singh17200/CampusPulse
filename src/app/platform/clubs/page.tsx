@@ -10,6 +10,7 @@ import {
 } from "@/features/dashboards/actions";
 import { ActionForm } from "@/features/dashboards/components/action-form";
 import { PlatformMessageForm } from "@/features/dashboards/components/platform-message-form";
+import { formatDateTime } from "@/lib/format";
 import { requireDashboardRole } from "@/server/auth/page-guard";
 import { getPlatformClubsOverview } from "@/services/platform-oversight";
 
@@ -42,27 +43,45 @@ export default async function PlatformClubsPage({ searchParams }: { searchParams
     })),
   ];
 
+  const runningClubsCount = data.clubs.filter((c) => c.status === "ACTIVE").length;
+  const closedClubsCount = data.clubs.filter(
+    (c) => c.status === "SUSPENDED" || c.status === "REJECTED",
+  ).length;
+  const pendingClubsCount = data.clubs.filter((c) => c.status === "PENDING").length;
+
   return (
     <div className="space-y-6">
       <DashboardPageHeader
         eyebrow="Platform oversight · Clubs"
-        title="Club performance & manager notices."
-        description="Inspect club ratings, attendance turnout, and send direct notices to club administrators."
+        title="Club performance, hosted events & overrides."
+        description="See running vs. closed clubs, member counts, events hosted by each club, and override approvals or assign club admins."
       />
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <MetricCard label="Clubs shown" value={data.clubs.length} detail="Latest 100 matching" />
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
+        <MetricCard label="Total clubs" value={data.clubs.length} detail="Matching clubs" />
         <MetricCard
-          label="Total events"
-          value={data.clubs.reduce((sum, c) => sum + c.eventsCount, 0)}
-          detail="Non-deleted events"
+          label="Running clubs"
+          value={runningClubsCount}
+          detail="Currently active"
           tone="forest"
         />
         <MetricCard
-          label="Verified check-ins"
-          value={data.clubs.reduce((sum, c) => sum + c.attendedCount, 0)}
-          detail="Across club events"
+          label="Closed clubs"
+          value={closedClubsCount}
+          detail="Suspended or rejected"
           tone="signal"
+        />
+        <MetricCard label="Pending review" value={pendingClubsCount} detail="Awaiting approval" />
+        <MetricCard
+          label="Total members"
+          value={data.clubs.reduce((sum, c) => sum + c.membersCount, 0)}
+          detail="Active members"
+        />
+        <MetricCard
+          label="Total events"
+          value={data.clubs.reduce((sum, c) => sum + c.eventsCount, 0)}
+          detail="Hosted by clubs"
+          tone="forest"
         />
       </div>
 
@@ -145,6 +164,19 @@ export default async function PlatformClubsPage({ searchParams }: { searchParams
                           ? `${club.averageRating.toFixed(1)} (${club.feedbackCount})`
                           : "—"}
                       </p>
+                      {club.hostedEvents.length ? (
+                        <ul className="mt-2 space-y-1 border-t border-line/70 pt-1.5 text-[11px]">
+                          {club.hostedEvents.map((ev) => (
+                            <li key={ev.id} className="text-ink-soft">
+                              <span className="font-semibold text-ink">{ev.title}</span> (
+                              {ev.status.toLowerCase()}, {formatDateTime(ev.startsAt)},{" "}
+                              {ev.registrationsCount} reg)
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="mt-1.5 text-[11px] text-muted">No events hosted yet.</p>
+                      )}
                     </td>
                     <td className="px-4 py-3">
                       <ActionForm
